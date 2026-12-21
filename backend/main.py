@@ -52,7 +52,7 @@ class ChatInput(BaseModel):
 def get_supabase_client() -> Client | None:
     """Return a Supabase client when server-side credentials are configured."""
     url = os.getenv("SUPABASE_URL")
-    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    service_role_key = os.getenv("SUPABASS_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not service_role_key:
         return None
     try:
@@ -107,10 +107,10 @@ def build_system_instruction(memories: list[dict[str, str]]) -> str:
 
 async def generate_reply(message: str, history: list[dict[str, str]], system_instruction: str) -> str:
     """Send conversation context to Gemini and return generated text."""
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("GAMINI_API_KEY_CHET-A") or os.getenv("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
     if not api_key:
-        raise HTTPException(status_code=503, detail="Gemini is not configured. Set GEMINI_API_KEY in the environment.")
+        raise HTTPException(status_code=503, detail="Gemini is not configured. Set GAMINI_API_KEY_CHET-A in the environment.")
 
     contents: list[dict[str, Any]] = []
     for item in history:
@@ -176,7 +176,7 @@ async def save_memory(payload: MemoryInput) -> dict[str, Any]:
     if client is None:
         raise HTTPException(
             status_code=503,
-            detail="Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.",
+            detail="Supabase is not configured. Set SUPABASE_URL and SUPABASS_SECRET_KEY.",
         )
     try:
         result = client.table("memories").upsert(
