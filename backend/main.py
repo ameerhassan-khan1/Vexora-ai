@@ -126,7 +126,7 @@ async def generate_reply(message: str, history: list[dict[str, str]], system_ins
     }
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(url, params={"key": api_key}, json=payload)
+            response = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Gemini request timed out. Please try again.") from exc
     except httpx.HTTPError as exc:
