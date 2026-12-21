@@ -106,7 +106,58 @@ def build_system_instruction(memories: list[dict[str, str]]) -> str:
 
 
 async def generate_reply(message: str, history: list[dict[str, str]], system_instruction: str) -> str:
-    """Send conversation context to Gemini and return generated text."""
+    """Send conversation context to the configured AI provider and return generated text."""
+    provider = os.getenv("AI_PROVIDER", "gemini").strip().lower()
+
+    if provider == "groq":
+        api_key = os.getenv("GROQ_API_KEY")
+        model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+        if not api_key:
+            raise HTTPException(status_code=503, detail="Groq is not configured. Set GROQ_API_KEY in the environment.")
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_instruction}]
+        messages.extend(
+            {"role": item["role"], "content": item["content"]}
+            for item in history
+        )
+        messages.append({"role": "user", "content": message})
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json={
+                        "model": model,
+                        "messages": messages,
+                        "temperature": 0.7,
+                    },
+                )
+        except httpx.TimeoutException as exc:
+            raise HTTPException(status_code=504, detail="Groq request timed out. Please try again.") from exc
+        except httpx.HTTPError as exc:
+            logger.exception("Groq request failed")
+            raise HTTPException(status_code=502, detail="Could not reach the Groq API.") from exc
+
+        if response.status_code == 429:
+            raise HTTPException(status_code=429, detail="Groq rate limit or quota reached. Please try again later.")
+        if response.status_code != 200:
+            logger.warning("Groq returned HTTP %s: %s", response.status_code, response.text[:1000])
+            raise HTTPException(
+                status_code=502,
+                detail=f"Groq API returned HTTP {response.status_code}. Check the API key, model, and quota.",
+            )
+        try:
+            data = response.json()
+            reply = data["choices"][0]["message"]["content"].strip()
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            logger.warning("Unexpected Groq response: %s", response.text[:1000])
+            raise HTTPException(status_code=502, detail="Groq returned an unexpected or empty response.") from exc
+        if not reply:
+            raise HTTPException(status_code=502, detail="Groq returned an empty response.")
+        return reply
+
+    if provider != "gemini":
+        raise HTTPException(status_code=500, detail="Unsupported AI_PROVIDER. Use 'groq' or 'gemini'.")
+
     api_key = os.getenv("GAMINI_API_KEY_CHET-A") or os.getenv("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
     if not api_key:
