@@ -59,6 +59,47 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Refresh an expired Supabase access token once, then retry the same
+     * idempotent API operation. Refresh tokens remain encrypted in TokenStore.
+     */
+    private suspend fun <T> withAuthRetry(request: suspend () -> T): T {
+        try {
+            return request()
+        } catch (error: HttpException) {
+            if (error.code() != 401) throw error
+            val refreshToken = tokenStore.refreshToken() ?: throw error
+            if (BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) throw error
+            val refreshed = try {
+                ApiClient.authApi.refresh(
+                    BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                    RefreshCredentials(refreshToken)
+                )
+            } catch (refreshError: Exception) {
+                if (refreshError is HttpException && refreshError.code() in listOf(400, 401, 403)) {
+                    tokenStore.clear()
+                    _state.value = _state.value.copy(
+                        isAuthenticated = false,
+                        authError = "Your session expired. Please sign in again."
+                    )
+                }
+                throw error
+            }
+            val access = refreshed.access_token
+            if (access.isNullOrBlank()) {
+                tokenStore.clear()
+                _state.value = _state.value.copy(
+                    isAuthenticated = false,
+                    authError = "Your session expired. Please sign in again."
+                )
+                throw error
+            }
+            tokenStore.save(access, refreshed.refresh_token ?: refreshToken)
+            _state.value = _state.value.copy(isAuthenticated = true, authError = null)
+            return request()
+        }
+    }
+
     private suspend fun persist(sessionId: String, list: List<ChatMessage>) {
         store.saveMessages(sessionId, list)
         _state.value = _state.value.copy(sessions = store.sessions())
@@ -102,7 +143,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             persist(sessionId, pending)
             try {
-                val response = ApiClient.api.chat(ChatRequest(sessionId, message, imageBase64, imageMimeType, fileName, fileBase64, fileMimeType, submission.clientMessageId))
+                val response = withAuthRetry { ApiClient.api.chat(ChatRequest(sessionId, message, imageBase64, imageMimeType, fileName, fileBase64, fileMimeType, submission.clientMessageId)) }
                 val updated = pending + ChatMessage(role = "assistant", text = response.reply, imageUrl = response.image_url, clientMessageId = submission.clientMessageId)
                 persist(sessionId, updated)
                 runCatching { syncCloudHistoryInternal() }
@@ -184,9 +225,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun syncCloudHistoryInternal() {
-        val remoteSessions = ApiClient.api.listSessions().sessions
+        val remoteSessions = withAuthRetry { ApiClient.api.listSessions() }.sessions
         remoteSessions.forEach { remote ->
-            val remoteMessages = ApiClient.api.listSessionMessages(remote.session_id).messages.map { item ->
+            val remoteMessages = withAuthRetry { ApiClient.api.listSessionMessages(remote.session_id) }.messages.map { item ->
                 ChatMessage(role = item.role, text = item.content, clientMessageId = item.client_message_id)
             }
             store.mergeCloudSession(remote.session_id, remote.title, remoteMessages)
@@ -306,7 +347,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshMemories() {
         viewModelScope.launch {
             if (!_state.value.isAuthenticated) return@launch
-            runCatching { ApiClient.api.listMemories().memories }.onSuccess { remote ->
+            runCatching { withAuthRetry { ApiClient.api.listMemories() }.memories }.onSuccess { remote ->
                 remote.forEach { store.addMemory(SavedMemory(it.key, it.value)) }
                 _state.value = _state.value.copy(memories = store.memories())
             }
@@ -318,7 +359,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (!_state.value.isAuthenticated) { _state.value = _state.value.copy(authError = "Sign in to save memories."); return }
         viewModelScope.launch {
             try {
-                ApiClient.api.saveMemory(MemoryRequest(key.trim(), value.trim()))
+                withAuthRetry { ApiClient.api.saveMemory(MemoryRequest(key.trim(), value.trim())) }
                 store.addMemory(SavedMemory(key.trim(), value.trim()))
                 refreshMemories()
                 _state.value = _state.value.copy(memories = store.memories(), error = null)
