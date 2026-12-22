@@ -8,7 +8,7 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import java.util.concurrent.TimeUnit
 
-data class ChatRequest(val session_id: String, val message: String, val image_base64: String? = null)
+data class ChatRequest(val session_id: String, val message: String, val image_base64: String? = null, val image_mime_type: String = "image/jpeg")
 data class ChatResponse(val assistant: String = "Vexora", val session_id: String, val reply: String, val image_url: String? = null)
 data class MemoryRequest(val key: String, val value: String)
 data class HealthResponse(val status: String = "unknown", val assistant: String? = null)
