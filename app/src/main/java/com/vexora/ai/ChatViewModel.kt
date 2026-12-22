@@ -323,7 +323,34 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun renameSession(sessionId: String, name: String) {\n        val clean = name.trim().take(60)\n        if (clean.isBlank()) return\n        viewModelScope.launch {\n            store.renameSession(sessionId, clean)\n            _state.value = _state.value.copy(\n                currentTitle = if (_state.value.sessionId == sessionId) clean else _state.value.currentTitle,\n                sessions = store.sessions(), error = null\n            )\n        }\n    }\n\n    fun deleteSession(sessionId: String) {\n        viewModelScope.launch {\n            store.deleteSession(sessionId)\n            val remaining = store.sessions()\n            if (_state.value.sessionId == sessionId) {\n                val next = remaining.firstOrNull()\n                if (next != null) {\n                    val messages = store.openSession(next.id)\n                    _state.value = _state.value.copy(sessionId = next.id, currentTitle = next.title, messages = messages, sessions = remaining, error = null)\n                } else {\n                    val id = store.newSession()\n                    _state.value = _state.value.copy(sessionId = id, currentTitle = "New chat", messages = emptyList(), sessions = store.sessions(), error = null)\n                }\n            } else _state.value = _state.value.copy(sessions = remaining)\n        }\n    }\n\n    fun renameCurrent(name: String) {
+    fun renameSession(sessionId: String, name: String) {
+        val clean = name.trim().take(60)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            store.renameSession(sessionId, clean)
+            _state.value = _state.value.copy(
+                currentTitle = if (_state.value.sessionId == sessionId) clean else _state.value.currentTitle,
+                sessions = store.sessions(), error = null
+            )
+        }
+    }
+
+    fun deleteSession(sessionId: String) {
+        viewModelScope.launch {
+            store.deleteSession(sessionId)
+            val remaining = store.sessions()
+            if (_state.value.sessionId == sessionId) {
+                val next = remaining.firstOrNull()
+                if (next != null) {
+                    val messages = store.openSession(next.id)
+                    _state.value = _state.value.copy(sessionId = next.id, currentTitle = next.title, messages = messages, sessions = remaining, error = null)
+                } else {
+                    val id = store.newSession()
+                    _state.value = _state.value.copy(sessionId = id, currentTitle = "New chat", messages = emptyList(), sessions = store.sessions(), error = null)
+                }
+            } else _state.value = _state.value.copy(sessions = remaining)
+        }
+    }\n\n    fun renameCurrent(name: String) {
         val clean = name.trim().take(60)
         if (clean.isBlank()) return
         val id = _state.value.sessionId
