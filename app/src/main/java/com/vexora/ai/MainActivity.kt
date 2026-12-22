@@ -35,7 +35,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sparkles
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -117,7 +117,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 Column(Modifier.fillMaxSize().padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(Purple.copy(alpha=.18f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Sparkles, null, tint = Purple)
+                            Icon(Icons.Default.AutoAwesome, null, tint = Purple)
                         }
                         Spacer(Modifier.width(12.dp))
                         Text("Vexora", fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -187,7 +187,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), reverseLayout = false, contentPadding = PaddingValues(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (state.messages.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(top = 100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Purple.copy(alpha=.14f)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Sparkles, null, tint = Purple, modifier = Modifier.size(28.dp)) }
+                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Purple.copy(alpha=.14f)), contentAlignment = Alignment.Center) { Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(28.dp)) }
                         Spacer(Modifier.height(18.dp)); Text("How can I help?", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                         Text("Ask anything. I'm Vexora.", color = Muted, modifier = Modifier.padding(top = 7.dp))
                     }
@@ -197,7 +197,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 }
                 if (state.sending) item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Sparkles, null, tint = Purple, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(9.dp)); Text("Vexora is thinking…", color = Muted, fontSize = 14.sp)
                     }
                 }
@@ -302,7 +302,7 @@ private fun MessageItem(message: ChatMessage, onImage: (String) -> Unit, onLongP
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
         Column(Modifier.widthIn(max = 310.dp).pointerInput(message.id) { detectTapGestures(onLongPress = { onLongPress() }) }) {
             if (!isUser) Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Sparkles, null, tint = Purple, modifier = Modifier.size(15.dp))
+                Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(7.dp)); Text("Vexora", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             if (message.imageUri != null) AsyncImage(model = message.imageUri, contentDescription = "Attached image", modifier = Modifier.padding(top = 6.dp).size(150.dp).clip(RoundedCornerShape(15.dp)).clickable { onImage(message.imageUri) })
