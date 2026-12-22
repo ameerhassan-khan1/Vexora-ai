@@ -243,6 +243,25 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "assistant": ASSISTANT_NAME}
 
 
+
+@app.get("/ready")
+async def readiness() -> dict[str, str]:
+    """Verify that the configured AI provider and Supabase database are reachable."""
+    provider = os.getenv("AI_PROVIDER", "gemini").strip().lower()
+    provider_key = os.getenv("GROQ_API_KEY") if provider == "groq" else os.getenv("GEMINI_API_KEY")
+    if provider not in {"gemini", "groq"} or not provider_key:
+        raise HTTPException(status_code=503, detail="The configured AI provider is not ready.")
+    client = get_supabase_client()
+    if client is None:
+        raise HTTPException(status_code=503, detail="Supabase is not configured.")
+    try:
+        client.table("messages").select("id").limit(1).execute()
+    except Exception as exc:
+        logger.exception("Supabase readiness check failed")
+        raise HTTPException(status_code=503, detail="Supabase database is not reachable or the credentials are invalid.") from exc
+    return {"status": "ready", "assistant": ASSISTANT_NAME, "database": "connected", "provider": provider}
+
+
 @app.get("/memory")
 async def list_memories() -> dict[str, list[dict[str, Any]]]:
     """List saved memories for the Android memory manager."""
