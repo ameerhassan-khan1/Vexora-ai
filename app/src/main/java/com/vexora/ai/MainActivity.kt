@@ -139,6 +139,7 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
     var authEmail by remember { mutableStateOf("") }
     var authPassword by remember { mutableStateOf("") }
     var authCreateAccount by remember { mutableStateOf(false) }
+    var profileCountryCode by remember { mutableStateOf(Locale.getDefault().country) }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     var selectedFile by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf<String?>(null) }
@@ -453,6 +454,15 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                             Text(if (state.isAuthenticated) "You are signed in. Your chats and memories sync with your Vexora account." else "You are using Vexora without signing in.", color = Muted, fontSize = 13.sp)
                             if (state.isAuthenticated) {
                                 Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = profileCountryCode,
+                                    onValueChange = { profileCountryCode = it.take(2).uppercase(Locale.ROOT) },
+                                    label = { Text("Country code (ISO-2)") },
+                                    singleLine = true
+                                )
+                                TextButton(onClick = { vm.updateCountryCode(profileCountryCode) }) {
+                                    Text("Save country and update Vexora ID", color = Purple)
+                                }
                                 Text("Vexora ID: ${state.vexoraId ?: "Not assigned yet"}", color = Purple, fontSize = 12.sp)
                                 Text("This device: ${state.deviceStatus ?: "Checking approval"}", color = Muted, fontSize = 12.sp)
                                 TextButton(onClick = { vm.loadOwnerRequests(); dialog = "owner" }) { Text("Owner device approvals", color = Purple) }
