@@ -22,6 +22,13 @@ class VexoraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok", "assistant": "Vexora"})
 
+    @patch.dict(os.environ, {"AI_PROVIDER": "groq", "GROQ_API_KEY": "unit-test-key"})
+    @patch("main.get_supabase_client", return_value=None)
+    def test_readiness_requires_supabase(self, _client) -> None:
+        response = self.client.get("/ready")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Supabase is not configured", response.json()["detail"])
+
     @patch("main.get_supabase_client", return_value=None)
     def test_memory_list_falls_back_to_empty(self, _client) -> None:
         response = self.client.get("/memory")
