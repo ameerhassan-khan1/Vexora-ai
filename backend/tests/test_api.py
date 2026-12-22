@@ -1,6 +1,7 @@
 """Unit tests for Vexora's HTTP contract and offline fallback."""
 from __future__ import annotations
 
+import base64
 import os
 import sys
 import unittest
@@ -60,6 +61,25 @@ class VexoraApiTests(unittest.TestCase):
     def test_text_document_extraction(self) -> None:
         extracted = main.extract_document_text(b"Vexora document test", "note.txt", "text/plain")
         self.assertEqual(extracted, "Vexora document test")
+
+    def test_attachment_base64_decoding(self) -> None:
+        encoded = base64.b64encode(b"hello").decode("ascii")
+        self.assertEqual(main.decode_attachment(encoded), b"hello")
+
+    def test_invalid_attachment_base64_is_rejected(self) -> None:
+        with self.assertRaises(main.HTTPException) as error:
+            main.decode_attachment("not-valid-base64!")
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_attachment_size_limit_is_enforced(self) -> None:
+        encoded = base64.b64encode(b"x" * (main.MAX_ATTACHMENT_BYTES + 1)).decode("ascii")
+        with self.assertRaises(main.HTTPException) as error:
+            main.decode_attachment(encoded)
+        self.assertEqual(error.exception.status_code, 413)
+
+    def test_saved_memories_are_added_to_system_instruction(self) -> None:
+        instruction = main.build_system_instruction([{"key": "preferred_language", "value": "Roman Urdu"}])
+        self.assertIn("preferred_language: Roman Urdu", instruction)
 
     def test_unsupported_document_type_is_rejected(self) -> None:
         with self.assertRaises(main.HTTPException) as error:
