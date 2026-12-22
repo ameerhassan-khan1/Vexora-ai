@@ -8,9 +8,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
+import java.io.IOException
 
 data class VexoraUiState(
     val sessionId: String = "",
+    val sessions: List<ChatSession> = emptyList(),
+    val currentTitle: String = "New chat",
     val messages: List<ChatMessage> = emptyList(),
     val sending: Boolean = false,
     val error: String? = null,
@@ -24,46 +27,98 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val store = LocalStore(app)
     private val _state = MutableStateFlow(VexoraUiState())
     val state: StateFlow<VexoraUiState> = _state.asStateFlow()
+
     init {
         viewModelScope.launch {
-            _state.value = _state.value.copy(sessionId = store.session(), messages = store.messages(), memories = store.memories())
+            val id = store.session()
+            val sessions = store.sessions()
+            _state.value = _state.value.copy(
+                sessionId = id,
+                sessions = sessions,
+                currentTitle = sessions.firstOrNull { it.id == id }?.title ?: "New chat",
+                messages = store.messages(id),
+                memories = store.memories()
+            )
             refreshMemories()
         }
     }
-    private suspend fun persist(list: List<ChatMessage>) { store.saveMessages(list) }
+
+    private suspend fun persist(sessionId: String, list: List<ChatMessage>) {
+        store.saveMessages(sessionId, list)
+        _state.value = _state.value.copy(sessions = store.sessions())
+    }
+
     fun send(message: String, imageBase64: String? = null, imageUri: String? = null, imageMimeType: String = "image/jpeg") {
         if (message.isBlank() && imageBase64 == null) return
         viewModelScope.launch {
+            val sessionId = _state.value.sessionId.ifBlank { store.session() }
             val old = _state.value
             val user = ChatMessage(role = "user", text = message, imageUri = imageUri)
             val pending = old.messages + user
-            _state.value = old.copy(messages = pending, sending = true, error = null)
-            persist(pending)
+            _state.value = old.copy(sessionId = sessionId, messages = pending, sending = true, error = null)
+            persist(sessionId, pending)
             try {
-                val response = ApiClient.api.chat(ChatRequest(old.sessionId.ifBlank { store.session() }, message.ifBlank { "Please describe this image." }, imageBase64, imageMimeType))
+                val response = ApiClient.api.chat(ChatRequest(sessionId, message.ifBlank { "Please describe this image." }, imageBase64, imageMimeType))
                 val updated = _state.value.messages + ChatMessage(role = "assistant", text = response.reply, imageUrl = response.image_url)
-                _state.value = _state.value.copy(sessionId = response.session_id, messages = updated, sending = false, error = null)
-                persist(updated)
+                _state.value = _state.value.copy(sessionId = response.session_id, messages = updated, sending = false, error = null, online = true)
+                persist(sessionId, updated)
             } catch (e: Exception) {
-                val detail = if (e is HttpException && e.code() == 429) "Rate limit reached (429). Please wait and try again." else e.message ?: "Network error. Check your connection and retry."
-                _state.value = _state.value.copy(sending = false, error = detail)
+                val detail = when {
+                    e is HttpException && e.code() == 429 -> "Rate limit reached (429). Please wait and try again."
+                    e is IOException -> "You appear to be offline. Check your connection and retry."
+                    e is HttpException -> "Request failed (${e.code()}): ${e.response()?.errorBody()?.string() ?: e.message()}"
+                    else -> e.message ?: "Network error. Check your connection and retry."
+                }
+                _state.value = _state.value.copy(sending = false, online = false, error = detail)
             }
         }
     }
+
     fun retryLast() {
-        val last = _state.value.messages.lastOrNull { it.role == "user" } ?: return
-        send(last.text)
+        val current = _state.value
+        val last = current.messages.lastOrNull { it.role == "user" } ?: return
+        viewModelScope.launch {
+            val cleaned = current.messages.dropLast(1)
+            _state.value = _state.value.copy(messages = cleaned, error = null)
+            persist(current.sessionId, cleaned)
+            send(last.text)
+        }
     }
+
     fun newChat() {
-        viewModelScope.launch { _state.value = _state.value.copy(sessionId = store.newSession(), messages = emptyList(), error = null) }
+        viewModelScope.launch {
+            val id = store.newSession()
+            _state.value = _state.value.copy(sessionId = id, sessions = store.sessions(), currentTitle = "New chat", messages = emptyList(), error = null, sending = false)
+        }
     }
+
+    fun openSession(id: String) {
+        viewModelScope.launch {
+            val messages = store.openSession(id)
+            val sessions = store.sessions()
+            _state.value = _state.value.copy(sessionId = id, sessions = sessions, currentTitle = sessions.firstOrNull { it.id == id }?.title ?: "New chat", messages = messages, error = null, sending = false)
+        }
+    }
+
     fun clearChat() {
-        viewModelScope.launch { store.clearMessages(); _state.value = _state.value.copy(messages = emptyList(), error = null) }
+        val id = _state.value.sessionId
+        viewModelScope.launch {
+            store.clearMessages(id)
+            _state.value = _state.value.copy(messages = emptyList(), error = null)
+            persist(id, emptyList())
+        }
     }
+
     fun renameCurrent(name: String) {
-        // Session IDs remain stable API identifiers; the local title is shown in the UI only.
-        _state.value = _state.value.copy(error = if (name.isBlank()) null else "Chat renamed: $name")
+        val clean = name.trim().take(60)
+        if (clean.isBlank()) return
+        val id = _state.value.sessionId
+        viewModelScope.launch {
+            store.renameSession(id, clean)
+            _state.value = _state.value.copy(currentTitle = clean, sessions = store.sessions(), error = null)
+        }
     }
+
     fun refreshMemories() {
         viewModelScope.launch {
             runCatching { ApiClient.api.listMemories().memories }.onSuccess { remote ->
@@ -72,6 +127,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
     fun saveMemory(key: String, value: String) {
         if (key.isBlank() || value.isBlank()) return
         viewModelScope.launch {
@@ -85,6 +141,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
     fun checkBackend(onResult: (String) -> Unit) {
         viewModelScope.launch {
             val start = System.currentTimeMillis()
@@ -99,5 +156,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
     fun toggleVoiceMode() { _state.value = _state.value.copy(voiceMode = !_state.value.voiceMode) }
 }
