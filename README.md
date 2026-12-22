@@ -1,6 +1,6 @@
 # Vexora AI
 
-Personal AI assistant with a FastAPI backend and an Android client (Kotlin, Jetpack Compose, Material 3).
+Personal AI assistant with a FastAPI backend and an Android client built with Kotlin, Jetpack Compose and Material 3.
 
 ## Repository layout
 
@@ -12,9 +12,9 @@ Personal AI assistant with a FastAPI backend and an Android client (Kotlin, Jetp
 ## Android client
 
 - Railway API base URL: `https://vexora-ai-production.up.railway.app/`
-- Endpoints: `GET /health`, `POST /chat`, `GET /memory`, and `POST /memory`.
-- Retrofit + OkHttp networking; DataStore stores the active session and recent local messages.
-- Dark Material 3 interface, navigation drawer, chat composer, Android speech-to-text, image picker, memory manager and backend status.
+- API: `GET /health`, `POST /chat`, `GET /memory`, and `POST /memory`.
+- Retrofit + OkHttp networking; DataStore persists the active session, up to 50 chat titles and recent messages locally.
+- Dark Material 3 interface, searchable local chat history, persistent rename, memory manager, backend status, image picker, document picker and Android speech-to-text.
 - No Gemini or Supabase credentials are included in the Android app.
 
 Build with JDK 17, Android SDK 35 and Gradle 8.9:
@@ -25,33 +25,32 @@ gradle --no-daemon :app:assembleDebug
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions builds and uploads a debug APK on pushes and pull requests to `main`.
 
-## Backend deployment (Railway)
+## Railway backend deployment
 
-Set the Railway service **Root Directory** to `/backend`. The included `Procfile` starts:
+The Railway service should use this repository and set its Root Directory to `/backend`. The included `Procfile` starts Uvicorn on Railway's assigned `PORT`.
 
-```bash
-uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}
-```
+Configure server-side Railway Variables:
 
-Copy `backend/.env.example` values into Railway Variables and set real values for:
+- Gemini: `GEMINI_API_KEY`, optional `GEMINI_MODEL` (default `gemini-2.5-flash`), and `AI_PROVIDER=gemini`.
+- Groq: `GROQ_API_KEY`, optional `GROQ_MODEL`, optional `GROQ_VISION_MODEL`, and `AI_PROVIDER=groq`.
+- Supabase: `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- Optional: `VEXORA_SYSTEM_PROMPT`, `CORS_ORIGINS`.
 
-- `GEMINI_API_KEY`
-- `GEMINI_MODEL` (defaults to `gemini-2.5-flash`)
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `VEXORA_SYSTEM_PROMPT`
+For compatibility with the existing Railway service, the backend also recognizes its existing misspelled `SUPABASS_SECRET_KEY` variable as a legacy fallback. Rename it to `SUPABASE_SERVICE_ROLE_KEY` in Railway when convenient. Never put the service-role key or AI provider key in Android or source control.
 
-Never put the Supabase service-role key or Gemini key in Android, source control, or a public client. Run `backend/supabase/schema.sql` in the Supabase SQL Editor before enabling memory persistence. If Supabase variables are absent, chat uses empty history/memory context and the health endpoint remains available.
+Run `backend/supabase/schema.sql` in the Supabase SQL Editor before enabling database persistence. If Supabase variables are absent, chat still runs without persistent context; memory writes return a clear configuration error.
 
 ## Backend API
 
 - `GET /health` — health status.
-- `POST /chat` — `session_id`, `message`, and optional base64 image fields. Gemini image understanding supports JPEG, PNG and WebP input.
-- `GET /memory` — list saved memories (empty list when Supabase is not configured).
+- `POST /chat` — `session_id`, `message`, optional base64 image, or optional file fields.
+- `GET /memory` — list saved memories.
 - `POST /memory` — upsert a memory by key.
 
-The API returns HTTP 429 for provider rate limits and clear HTTP errors for configuration, provider and database failures.
+Supported document extraction: TXT, Markdown, CSV, JSON, XML, HTML, text-based PDF and DOCX. Maximum attachment size is 8 MB. Scanned/image-only PDFs need OCR and are not parsed by this build.
 
-## Current capability boundaries
+Gemini supports image understanding. Groq uses its vision-capable model for image requests; the regular Groq text model remains configurable separately. Provider rate limits return HTTP 429 and are surfaced by the Android client.
 
-Android voice input uses the device's speech recognizer to fill the composer; this is dictation, not a real-time two-way voice call. The backend currently accepts image attachments for Gemini image understanding, but does not generate image files or return `image_url`. PDF/office-document parsing, persistent multi-session history browsing/search, and a fully persistent chat-renaming feature are not implemented yet. A successful CI build verifies compilation and APK packaging, not every feature on a physical device.
+## Capability boundaries
+
+Android voice input uses the device's speech recognizer to fill the composer. It is dictation, not a real-time two-way voice call. Chat titles and the session list are stored locally on the device; messages and memories are stored on Supabase when configured. The backend does not currently generate image files or return `image_url`. CI success verifies compilation and APK packaging, not physical-device behavior or production credentials.
