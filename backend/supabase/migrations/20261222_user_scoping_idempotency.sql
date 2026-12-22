@@ -22,7 +22,7 @@ create table if not exists public.chat_sessions (
 -- Remove the old global memory-key uniqueness rule so each user can use the
 -- same memory key independently. Existing NULL-owner rows remain legacy data.
 alter table public.memories drop constraint if exists memories_key_key;
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -32,11 +32,12 @@ begin
     alter table public.memories
       add constraint memories_user_id_key_unique unique (user_id, key);
   end if;
-end $;
+end
+$$;
 
 -- A single request can create one user row and one assistant row. This unique
--- index prevents duplicate persistence when Android retries the same request.
-do $
+-- constraint prevents duplicate persistence when Android retries the same request.
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -47,7 +48,8 @@ begin
       add constraint messages_user_session_client_role_unique
       unique (user_id, session_id, client_message_id, role);
   end if;
-end $;
+end
+$$;
 
 create index if not exists messages_user_session_created_idx
   on public.messages (user_id, session_id, created_at desc);
@@ -55,7 +57,10 @@ create index if not exists messages_user_session_created_idx
 create index if not exists sessions_user_updated_idx
   on public.chat_sessions (user_id, updated_at desc);
 
+-- Enable row-level security on all user-owned tables.
 alter table public.chat_sessions enable row level security;
+alter table public.messages enable row level security;
+alter table public.memories enable row level security;
 
 drop policy if exists "Users can read their own chat sessions" on public.chat_sessions;
 create policy "Users can read their own chat sessions"
