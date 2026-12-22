@@ -12,29 +12,90 @@ import java.util.UUID
 private val Context.vexoraStore by preferencesDataStore("vexora_local")
 data class ChatMessage(val id: String = UUID.randomUUID().toString(), val role: String, val text: String, val imageUri: String? = null, val imageUrl: String? = null)
 data class SavedMemory(val key: String, val value: String)
+data class ChatSession(val id: String, val title: String, val updatedAt: Long = System.currentTimeMillis())
 
 class LocalStore(private val context: Context) {
     private val gson = Gson()
     private val sessionKey = stringPreferencesKey("session_id")
-    private val messagesKey = stringPreferencesKey("recent_messages")
+    private val sessionsKey = stringPreferencesKey("sessions_index")
     private val memoriesKey = stringPreferencesKey("saved_memories")
+    private fun messagesKey(id: String) = stringPreferencesKey("chat_$id")
+
+    private inline fun <reified T> decode(raw: String?): T? = runCatching {
+        if (raw.isNullOrBlank()) null else gson.fromJson<T>(raw, object : TypeToken<T>() {}.type)
+    }.getOrNull()
+
+    suspend fun sessions(): List<ChatSession> {
+        val prefs = context.vexoraStore.data.first()
+        return decode<List<ChatSession>>(prefs[sessionsKey]) ?: emptyList()
+    }
+
     suspend fun session(): String {
         val prefs = context.vexoraStore.data.first()
-        return prefs[sessionKey] ?: UUID.randomUUID().toString().also { id -> context.vexoraStore.edit { it[sessionKey] = id } }
+        val existing = prefs[sessionKey]
+        if (!existing.isNullOrBlank()) {
+            val index = decode<List<ChatSession>>(prefs[sessionsKey]).orEmpty()
+            if (index.none { it.id == existing }) {
+                context.vexoraStore.edit { it[sessionsKey] = gson.toJson(listOf(ChatSession(existing, "New chat")) + index) }
+            }
+            return existing
+        }
+        return newSession()
     }
-    suspend fun newSession(): String = UUID.randomUUID().toString().also { id -> context.vexoraStore.edit { it[sessionKey] = id; it[messagesKey] = "[]" } }
-    suspend fun saveMessages(messages: List<ChatMessage>) { context.vexoraStore.edit { it[messagesKey] = gson.toJson(messages.takeLast(100)) } }
-    suspend fun messages(): List<ChatMessage> {
-        val raw = context.vexoraStore.data.first()[messagesKey] ?: return emptyList()
-        return runCatching { gson.fromJson<List<ChatMessage>>(raw, object : TypeToken<List<ChatMessage>>() {}.type) ?: emptyList() }.getOrDefault(emptyList())
+
+    suspend fun newSession(): String {
+        val id = UUID.randomUUID().toString()
+        context.vexoraStore.edit { prefs ->
+            val index = decode<List<ChatSession>>(prefs[sessionsKey]).orEmpty()
+            prefs[sessionKey] = id
+            prefs[messagesKey(id)] = "[]"
+            prefs[sessionsKey] = gson.toJson((listOf(ChatSession(id, "New chat")) + index).take(50))
+        }
+        return id
     }
+
+    suspend fun openSession(id: String): List<ChatMessage> {
+        context.vexoraStore.edit { it[sessionKey] = id }
+        return messages(id)
+    }
+
+    suspend fun saveMessages(sessionId: String, messages: List<ChatMessage>) {
+        context.vexoraStore.edit { prefs ->
+            prefs[messagesKey(sessionId)] = gson.toJson(messages.takeLast(100))
+            val index = decode<List<ChatSession>>(prefs[sessionsKey]).orEmpty()
+            val current = index.find { it.id == sessionId } ?: ChatSession(sessionId, "New chat")
+            val inferred = messages.firstOrNull { it.role == "user" }?.text?.take(36)?.ifBlank { current.title } ?: current.title
+            val title = if (current.title == "New chat") inferred else current.title
+            prefs[sessionsKey] = gson.toJson((listOf(current.copy(title = title, updatedAt = System.currentTimeMillis())) + index.filterNot { it.id == sessionId }).take(50))
+        }
+    }
+
+    suspend fun messages(sessionId: String): List<ChatMessage> {
+        val raw = context.vexoraStore.data.first()[messagesKey(sessionId)]
+        return decode<List<ChatMessage>>(raw).orEmpty()
+    }
+
+    suspend fun renameSession(sessionId: String, title: String) {
+        context.vexoraStore.edit { prefs ->
+            val index = decode<List<ChatSession>>(prefs[sessionsKey]).orEmpty()
+            val current = index.find { it.id == sessionId } ?: ChatSession(sessionId, title)
+            prefs[sessionsKey] = gson.toJson((listOf(current.copy(title = title, updatedAt = System.currentTimeMillis())) + index.filterNot { it.id == sessionId }).take(50))
+        }
+    }
+
     suspend fun memories(): List<SavedMemory> {
-        val raw = context.vexoraStore.data.first()[memoriesKey] ?: return emptyList()
-        return runCatching { gson.fromJson<List<SavedMemory>>(raw, object : TypeToken<List<SavedMemory>>() {}.type) ?: emptyList() }.getOrDefault(emptyList())
+        val raw = context.vexoraStore.data.first()[memoriesKey]
+        return decode<List<SavedMemory>>(raw).orEmpty()
     }
+
     suspend fun addMemory(memory: SavedMemory) {
-        val list = memories().filterNot { it.key == memory.key } + memory
-        context.vexoraStore.edit { it[memoriesKey] = gson.toJson(list) }
+        context.vexoraStore.edit { prefs ->
+            val list = decode<List<SavedMemory>>(prefs[memoriesKey]).orEmpty()
+            prefs[memoriesKey] = gson.toJson(list.filterNot { it.key == memory.key } + memory)
+        }
     }
-    suspend fun clearMessages() { context.vexoraStore.edit { it[messagesKey] = "[]" } }
+
+    suspend fun clearMessages(sessionId: String) {
+        context.vexoraStore.edit { it[messagesKey(sessionId)] = "[]" }
+    }
 }
