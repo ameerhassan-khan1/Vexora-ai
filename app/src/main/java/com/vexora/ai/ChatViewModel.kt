@@ -3,6 +3,7 @@ package com.vexora.ai
 import android.app.Application
 import android.os.BatteryManager
 import android.os.Build
+import android.content.IntentFilter
 import java.util.Locale
 import android.content.Intent
 import android.net.Uri
@@ -127,13 +128,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         val battery = app.getSystemService(android.content.Context.BATTERY_SERVICE) as? BatteryManager
         val batteryPercent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+        val batteryIntent = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val batteryStatus = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING || batteryStatus == BatteryManager.BATTERY_STATUS_FULL
         val payload = DeviceRegistrationRequest(
             device_id = deviceId,
             device_name = "${Build.MANUFACTURER} ${Build.MODEL}".take(120),
             android_version = Build.VERSION.RELEASE,
             app_version = BuildConfig.VERSION_NAME,
             battery_percent = batteryPercent,
-            is_charging = null,
+            is_charging = isCharging,
             country_code = countryCode
         )
         try {
