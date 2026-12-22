@@ -99,7 +99,14 @@ class LocalStore(private val context: Context) {
         }
     }
 
-    suspend fun deleteSession(sessionId: String) {\n        context.vexoraStore.edit { prefs ->\n            val index = decode<List<ChatSession>>(prefs[sessionsKey]).orEmpty()\n            prefs[sessionsKey] = gson.toJson(index.filterNot { it.id == sessionId })\n            prefs.remove(messagesKey(sessionId))\n            if (prefs[sessionKey] == sessionId) prefs.remove(sessionKey)\n        }\n    }\n\n    suspend fun memories(): List<SavedMemory> {
+    suspend fun deleteSession(sessionId: String) {
+        context.vexoraStore.edit { prefs ->
+            val index = decode<List<ChatSession>>(prefs[sessionsKey]).orEmpty()
+            prefs[sessionsKey] = gson.toJson(index.filterNot { it.id == sessionId })
+            prefs.remove(messagesKey(sessionId))
+            if (prefs[sessionKey] == sessionId) prefs.remove(sessionKey)
+        }
+    }\n\n    suspend fun memories(): List<SavedMemory> {
         val raw = context.vexoraStore.data.first()[memoriesKey]
         return decode<List<SavedMemory>>(raw).orEmpty()
     }
