@@ -266,29 +266,88 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         }
     ) {
         Scaffold(modifier = Modifier.background(AppGradient), containerColor = Color.Transparent, topBar = {
-            Row(Modifier.fillMaxWidth().height(58.dp).background(Brush.horizontalGradient(listOf(Black, Color(0xFF21183B), Color(0xFF0C2032)))).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(64.dp)
+                    .background(Brush.horizontalGradient(listOf(Black, Color(0xFF21183B), Color(0xFF0C2032))))
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 CircleIcon(Icons.Default.Menu, "Open sidebar") { scope.launch { drawerState.open() } }
-                Spacer(Modifier.weight(1f))
-                CircleIcon(Icons.Default.Add, "New chat") { vm.newChat() }
-                Spacer(Modifier.width(9.dp))
-                CircleIcon(Icons.Default.MoreHoriz, "More options") { sheet = "menu" }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Vexora", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(state.currentTitle, color = Muted, fontSize = 10.sp, maxLines = 1)
+                }
+                CircleIcon(Icons.Default.Videocam, "Show something to Vexora") { camera.launch(null) }
+                Spacer(Modifier.width(3.dp))
+                CircleIcon(Icons.Default.Call, "Voice call") {
+                    callMode = if (callMode == "voice") "" else "voice"
+                    if (callMode == "voice") startVoiceInput() else { speechRecognizer?.cancel(); isListening = false }
+                }
+                Spacer(Modifier.width(3.dp))
+                Box {
+                    CircleIcon(Icons.Default.MoreHoriz, "Open menu") { menuExpanded = true }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(Color(0xFF171522))) {
+                        DropdownMenuItem(text = { Text("Menu", fontWeight = FontWeight.Bold, color = Purple) }, onClick = {}, enabled = false)
+                        DropdownMenuItem(text = { Text("Rename chat") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { menuExpanded = false; rename = state.currentTitle; dialog = "rename" })
+                        DropdownMenuItem(text = { Text("Memory manager") }, leadingIcon = { Icon(Icons.Default.Save, null) }, onClick = { menuExpanded = false; vm.refreshMemories(); dialog = "memory" })
+                        DropdownMenuItem(text = { Text("Backend status") }, leadingIcon = { Icon(Icons.Default.Wifi, null) }, onClick = { menuExpanded = false; vm.checkBackend { status = it }; dialog = "status" })
+                        DropdownMenuItem(text = { Text(if (state.isAuthenticated) "Sign out" else "Sign in / Create account") }, leadingIcon = { Icon(Icons.Default.Person, null) }, onClick = { menuExpanded = false; if (state.isAuthenticated) vm.signOut() else dialog = "auth" })
+                        DropdownMenuItem(text = { Text("Clear current chat") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menuExpanded = false; vm.clearChat() })
+                        DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; dialog = "settings" })
+                    }
+                }
             }
         }, bottomBar = {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF10101A), Color(0xFF101C2B)))).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF10101A), Color(0xFF101C2B))))) {
+                if (callMode == "voice") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF21183B), Color(0xFF10283A))))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Voice chat", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(if (isListening) "Listening • pause to send" else "Tap mic and speak", color = Muted, fontSize = 10.sp)
+                        }
+                        VoiceWaveform(isListening, voiceLevel, Modifier.width(82.dp).height(28.dp))
+                        IconButton(onClick = { if (isListening) speechRecognizer?.stopListening() else startVoiceInput() }) {
+                            Icon(if (isListening) Icons.Default.Stop else Icons.Default.Mic, "Toggle microphone", tint = Purple)
+                        }
+                        IconButton(onClick = { speakerEnabled = !speakerEnabled; if (!speakerEnabled) tts.stop() }) {
+                            Icon(if (speakerEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker on or off", tint = if (speakerEnabled) Blue else Muted)
+                        }
+                        IconButton(onClick = { callMode = ""; speechRecognizer?.cancel(); isListening = false }) {
+                            Icon(Icons.Default.Close, "End voice chat", tint = Color(0xFFFF8C9B))
+                        }
+                    }
+                }
                 if (selectedImage != null || selectedFile != null) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (selectedImage != null) "Image attached" else "File: ${selectedFileName ?: "document"}", color = Purple, modifier = Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (selectedImage != null) "Image attached" else "File: \${selectedFileName ?: "document"}", color = Purple, modifier = Modifier.weight(1f))
                         IconButton(onClick = { selectedImage = null; selectedFile = null; selectedFileName = null; selectedFileMime = null }) { Icon(Icons.Default.Close, null, tint = Muted) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.horizontalGradient(listOf(Surface1, Color(0xFF211B38), Color(0xFF10283A)))).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.Bottom) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Brush.horizontalGradient(listOf(Surface1, Color(0xFF211B38), Color(0xFF10283A))))
+                        .padding(horizontal = 7.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
                     IconButton(onClick = { sheet = "attach" }) { Icon(Icons.Default.Add, null, tint = Muted) }
-                    TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Vexora", color = Muted) }, maxLines = 6, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
+                    TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                        placeholder = { Text(if (isListening) "Listening…" else "Message Vexora", color = Muted) }, maxLines = 5,
+                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
+                    IconButton(onClick = { speakerEnabled = !speakerEnabled; if (!speakerEnabled) tts.stop() }) {
+                        Icon(if (speakerEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Automatic voice reply on or off", tint = if (speakerEnabled) Blue else Muted)
+                    }
                     if (draft.isBlank() && selectedImage == null && selectedFile == null) {
-                        IconButton(onClick = {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM) }
-                            runCatching { speech.launch(intent) }
-                        }) { Icon(if (state.voiceMode) Icons.Default.GraphicEq else Icons.Default.Mic, "Voice input", tint = Purple) }
+                        IconButton(onClick = { if (isListening) speechRecognizer?.stopListening() else startVoiceInput() }) {
+                            Icon(if (isListening) Icons.Default.Stop else Icons.Default.Mic, "Speak and auto-send after pause", tint = if (isListening) Blue else Purple)
+                        }
                     } else {
                         IconButton(onClick = {
                             val uri = selectedImage
@@ -300,7 +359,13 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         }, enabled = !state.sending) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(AccentGradient).padding(7.dp)) }
                     }
                 }
-                Text("Vexora can make mistakes. Check important information.", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(top = 7.dp), textAlign = TextAlign.Center)
+                Text("Vexora can make mistakes. Check important information.", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp), textAlign = TextAlign.Center)
+                NavigationBar(containerColor = Color(0xFF0C0D14), tonalElevation = 0.dp, modifier = Modifier.height(66.dp)) {
+                    NavigationBarItem(selected = dialog == "profile", onClick = { dialog = "profile" }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Profile", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                    NavigationBarItem(selected = dialog == "plugins", onClick = { dialog = "plugins" }, icon = { Icon(Icons.Default.Extension, null) }, label = { Text("Plugins", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                    NavigationBarItem(selected = false, onClick = { vm.newChat() }, icon = { Icon(Icons.Default.Add, null) }, label = { Text("New chat", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                    NavigationBarItem(selected = dialog == "settings", onClick = { dialog = "settings" }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Settings", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                }
             }
         }) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), reverseLayout = false, contentPadding = PaddingValues(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
