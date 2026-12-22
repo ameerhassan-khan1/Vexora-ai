@@ -33,6 +33,7 @@ data class CloudMessageDto(val id: String? = null, val session_id: String, val c
 data class CloudMessagesResponse(val session_id: String, val messages: List<CloudMessageDto> = emptyList())
 data class AuthCredentials(val email: String, val password: String)
 data class RefreshCredentials(val refresh_token: String)
+data class PkceCredentials(val auth_code: String, val code_verifier: String)
 data class AuthUserDto(val id: String? = null, val email: String? = null)
 data class AuthResponse(
     val access_token: String? = null,
@@ -62,6 +63,9 @@ interface SupabaseAuthApi {
 
     @POST("auth/v1/token?grant_type=refresh_token")
     suspend fun refresh(@Header("apikey") publishableKey: String, @Body credentials: RefreshCredentials): AuthResponse
+
+    @POST("auth/v1/token?grant_type=pkce")
+    suspend fun exchangePkce(@Header("apikey") publishableKey: String, @Body credentials: PkceCredentials): AuthResponse
 }
 
 object ApiClient {
