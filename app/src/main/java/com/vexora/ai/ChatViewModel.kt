@@ -31,7 +31,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private suspend fun persist(list: List<ChatMessage>) { store.saveMessages(list) }
-    fun send(message: String, imageBase64: String? = null, imageUri: String? = null) {
+    fun send(message: String, imageBase64: String? = null, imageUri: String? = null, imageMimeType: String = "image/jpeg") {
         if (message.isBlank() && imageBase64 == null) return
         viewModelScope.launch {
             val old = _state.value
@@ -40,7 +40,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = old.copy(messages = pending, sending = true, error = null)
             persist(pending)
             try {
-                val response = ApiClient.api.chat(ChatRequest(old.sessionId.ifBlank { store.session() }, message.ifBlank { "Please describe this image." }, imageBase64))
+                val response = ApiClient.api.chat(ChatRequest(old.sessionId.ifBlank { store.session() }, message.ifBlank { "Please describe this image." }, imageBase64, imageMimeType))
                 val updated = _state.value.messages + ChatMessage(role = "assistant", text = response.reply, imageUrl = response.image_url)
                 _state.value = _state.value.copy(sessionId = response.session_id, messages = updated, sending = false, error = null)
                 persist(updated)
