@@ -72,6 +72,28 @@ class VexoraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("Supabase is required", response.json()["detail"])
 
+    def test_device_protected_routes_require_approved_device_header(self) -> None:
+        with patch.dict(os.environ, {"VEXORA_DEVICE_APPROVAL_REQUIRED": "true"}):
+            response = self.client.get("/memory")
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("not registered", response.json()["detail"])
+
+    def test_owner_identity_uses_configured_user_id(self) -> None:
+        from starlette.requests import Request
+        request = Request({"type": "http", "headers": []})
+        request.state.user_id = "owner-user-id"
+        with patch.dict(os.environ, {"VEXORA_OWNER_USER_ID": "owner-user-id"}):
+            self.assertEqual(main.require_owner(request), "owner-user-id")
+
+    def test_non_owner_cannot_use_owner_actions(self) -> None:
+        from starlette.requests import Request
+        request = Request({"type": "http", "headers": []})
+        request.state.user_id = "ordinary-user-id"
+        with patch.dict(os.environ, {"VEXORA_OWNER_USER_ID": "owner-user-id"}):
+            with self.assertRaises(main.HTTPException) as error:
+                main.require_owner(request)
+        self.assertEqual(error.exception.status_code, 403)
+
     def test_device_registration_requires_valid_country_code(self) -> None:
         with self.assertRaises(Exception):
             main.DeviceRegistrationInput(
