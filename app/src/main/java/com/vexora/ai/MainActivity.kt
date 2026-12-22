@@ -92,10 +92,19 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     var memoryKey by remember { mutableStateOf("") }
     var memoryValue by remember { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
+    var selectedFile by remember { mutableStateOf<Uri?>(null) }
+    var selectedFileName by remember { mutableStateOf<String?>(null) }
+    var selectedFileMime by remember { mutableStateOf<String?>(null) }
     var zoomImage by remember { mutableStateOf<String?>(null) }
     var menuMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var status by remember { mutableStateOf("Checking backend…") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> selectedImage = uri }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> selectedImage = uri; selectedFile = null }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        selectedFile = uri
+        selectedImage = null
+        selectedFileMime = uri?.let { context.contentResolver.getType(it) }
+        selectedFileName = uri?.lastPathSegment?.substringAfterLast("/") ?: "document"
+    }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             val bytes = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
@@ -130,7 +139,14 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         Spacer(Modifier.width(10.dp)); Text("New conversation")
                     }
                     Spacer(Modifier.height(12.dp))
-                    Text(if (state.messages.isEmpty()) "No messages in this chat yet" else "Current chat • ${state.messages.size} messages", color = Muted, fontSize = 13.sp)
+                    if (state.sessions.isEmpty()) Text("No saved chats yet", color = Muted, fontSize = 13.sp)
+                    state.sessions.forEach { session ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (session.id == state.sessionId) Surface2 else Color.Transparent).clickable { vm.openSession(session.id); scope.launch { drawerState.close() } }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.ChatBubbleOutline, null, tint = Muted, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Text(session.title, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                        }
+                    }
                     Spacer(Modifier.height(24.dp))
                     Text("SAVED MEMORIES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
@@ -157,16 +173,16 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
             }
         }, bottomBar = {
             Column(Modifier.fillMaxWidth().background(Black).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                if (selectedImage != null) {
+                if (selectedImage != null || selectedFile != null) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Image attached", color = Purple, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { selectedImage = null }) { Icon(Icons.Default.Close, null, tint = Muted) }
+                        Text(if (selectedImage != null) "Image attached" else "File: ${selectedFileName ?: "document"}", color = Purple, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { selectedImage = null; selectedFile = null; selectedFileName = null; selectedFileMime = null }) { Icon(Icons.Default.Close, null, tint = Muted) }
                     }
                 }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Surface1).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.Bottom) {
                     IconButton(onClick = { sheet = "attach" }) { Icon(Icons.Default.Add, null, tint = Muted) }
                     TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Vexora", color = Muted) }, maxLines = 6, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
-                    if (draft.isBlank() && selectedImage == null) {
+                    if (draft.isBlank() && selectedImage == null && selectedFile == null) {
                         IconButton(onClick = {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM) }
                             runCatching { speech.launch(intent) }
@@ -174,10 +190,11 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                     } else {
                         IconButton(onClick = {
                             val uri = selectedImage
-                            val encoded = uri?.let { u -> runCatching {
-                                context.contentResolver.openInputStream(u)?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
-                            }.getOrNull() }
-                            vm.send(draft, encoded, uri?.toString(), uri?.let { context.contentResolver.getType(it) } ?: "image/jpeg"); draft = ""; selectedImage = null
+                            val encoded = uri?.let { u -> runCatching { context.contentResolver.openInputStream(u)?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) } }.getOrNull() }
+                            val fileUri = selectedFile
+                            val encodedFile = fileUri?.let { u -> runCatching { context.contentResolver.openInputStream(u)?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) } }.getOrNull() }
+                            vm.send(draft, encoded, uri?.toString(), uri?.let { context.contentResolver.getType(it) } ?: "image/jpeg", selectedFileName, encodedFile, selectedFileMime)
+                            draft = ""; selectedImage = null; selectedFile = null; selectedFileName = null; selectedFileMime = null
                         }) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(Purple).padding(7.dp)) }
                     }
                 }
@@ -201,6 +218,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         Spacer(Modifier.width(9.dp)); Text("Vexora is thinking…", color = Muted, fontSize = 14.sp)
                     }
                 }
+                if (state.online == false) item { Text("Offline • Check your internet connection", color = Color(0xFFFFA6A6), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) }
                 state.error?.let { error ->
                     item {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface1).padding(14.dp)) {
@@ -217,8 +235,8 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Surface1, contentColor = Color.White) {
             when (sheet) {
                 "menu" -> {
-                    SheetAction("Rename chat", Icons.Default.Edit) { sheet = ""; dialog = "rename" }
-                    SheetAction("Memory manager", Icons.Default.Save) { sheet = ""; dialog = "memory" }
+                    SheetAction("Rename chat", Icons.Default.Edit) { rename = state.currentTitle; sheet = ""; dialog = "rename" }
+                    SheetAction("Memory manager", Icons.Default.Save) { vm.refreshMemories(); sheet = ""; dialog = "memory" }
                     SheetAction("Backend status", Icons.Default.Wifi) { vm.checkBackend { status = it }; sheet = ""; dialog = "status" }
                     SheetAction("Clear current chat", Icons.Default.Delete) { vm.clearChat(); sheet = "" }
                     SheetAction("Settings", Icons.Default.Settings) { sheet = ""; dialog = "settings" }
@@ -226,7 +244,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 "attach" -> {
                     SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
                     SheetAction("Gallery", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
-                    SheetAction("Files / Docs", Icons.Default.FolderOpen) { sheet = ""; picker.launch("*/*") }
+                    SheetAction("Files / Docs", Icons.Default.FolderOpen) { sheet = ""; documentPicker.launch("*/*") }
                     SheetAction("Quick Save to Memory", Icons.Default.Save) { sheet = ""; dialog = "memory" }
                 }
             }
