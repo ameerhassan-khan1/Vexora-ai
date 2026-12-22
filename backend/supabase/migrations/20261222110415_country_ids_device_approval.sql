@@ -29,7 +29,7 @@ begin
   new.updated_at := now();
   return new;
 end;
-$;
+$$;
 
 revoke all on function public.assign_vexora_id() from public, anon, authenticated;
 drop trigger if exists user_profiles_assign_vexora_id on public.user_profiles;
