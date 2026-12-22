@@ -121,7 +121,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
         }
-        val countryCode = Locale.getDefault().country.uppercase(Locale.ROOT)
+        val countryCode = (prefs.getString("country_code", null) ?: Locale.getDefault().country).uppercase(Locale.ROOT)
         if (!countryCode.matches(Regex("^[A-Z]{2}$"))) {
             _state.value = _state.value.copy(deviceStatus = "country_required", authError = "Set your phone's region before requesting device approval.")
             return
@@ -154,6 +154,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun registerDevice() {
         if (!_state.value.isAuthenticated) return
         viewModelScope.launch { registerDeviceInternal() }
+    }
+
+    fun updateCountryCode(value: String) {
+        val normalized = value.trim().uppercase(Locale.ROOT)
+        if (!normalized.matches(Regex("^[A-Z]{2}$"))) {
+            _state.value = _state.value.copy(error = "Enter a valid two-letter country code, such as PK or IN.")
+            return
+        }
+        getApplication<Application>().getSharedPreferences("vexora_device", android.content.Context.MODE_PRIVATE)
+            .edit().putString("country_code", normalized).apply()
+        _state.value = _state.value.copy(error = null)
+        registerDevice()
     }
 
     fun loadOwnerRequests() {
