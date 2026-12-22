@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,9 @@ private val Black = Color(0xFF09090B)
 private val Surface1 = Color(0xFF141416)
 private val Surface2 = Color(0xFF1E1F24)
 private val Purple = Color(0xFF9B8AFB)
+private val Blue = Color(0xFF55B8FF)
+private val AppGradient = Brush.verticalGradient(listOf(Color(0xFF09090B), Color(0xFF151025), Color(0xFF071522)))
+private val AccentGradient = Brush.horizontalGradient(listOf(Color(0xFF9B8AFB), Color(0xFF55B8FF)))
 private val Muted = Color(0xFF92929B)
 
 class MainActivity : ComponentActivity() {
@@ -80,7 +84,7 @@ class MainActivity : ComponentActivity() {
 private fun VexoraTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(
         background = Black, surface = Surface1, surfaceVariant = Surface2,
-        primary = Purple, onPrimary = Black, onBackground = Color.White,
+        primary = Purple, secondary = Blue, tertiary = Blue, onPrimary = Black, onBackground = Color.White,
         onSurface = Color.White, onSurfaceVariant = Muted
     ), content = content)
 }
@@ -137,7 +141,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = Surface1, modifier = Modifier.fillMaxHeight().width(320.dp)) {
+            ModalDrawerSheet(drawerContainerColor = Color(0xFF11101B), modifier = Modifier.fillMaxHeight().width(320.dp)) {
                 Column(Modifier.fillMaxSize().padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(Purple.copy(alpha=.18f)), contentAlignment = Alignment.Center) {
@@ -180,8 +184,8 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
             }
         }
     ) {
-        Scaffold(containerColor = Black, topBar = {
-            Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Scaffold(modifier = Modifier.background(AppGradient), containerColor = Color.Transparent, topBar = {
+            Row(Modifier.fillMaxWidth().height(58.dp).background(Brush.horizontalGradient(listOf(Black, Color(0xFF21183B), Color(0xFF0C2032)))).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleIcon(Icons.Default.Menu, "Open sidebar") { scope.launch { drawerState.open() } }
                 Spacer(Modifier.weight(1f))
                 CircleIcon(Icons.Default.Add, "New chat") { vm.newChat() }
@@ -189,14 +193,14 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 CircleIcon(Icons.Default.MoreHoriz, "More options") { sheet = "menu" }
             }
         }, bottomBar = {
-            Column(Modifier.fillMaxWidth().background(Black).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF10101A), Color(0xFF101C2B)))).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 if (selectedImage != null || selectedFile != null) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (selectedImage != null) "Image attached" else "File: ${selectedFileName ?: "document"}", color = Purple, modifier = Modifier.weight(1f))
                         IconButton(onClick = { selectedImage = null; selectedFile = null; selectedFileName = null; selectedFileMime = null }) { Icon(Icons.Default.Close, null, tint = Muted) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Surface1).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.horizontalGradient(listOf(Surface1, Color(0xFF211B38), Color(0xFF10283A)))).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.Bottom) {
                     IconButton(onClick = { sheet = "attach" }) { Icon(Icons.Default.Add, null, tint = Muted) }
                     TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Vexora", color = Muted) }, maxLines = 6, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
                     if (draft.isBlank() && selectedImage == null && selectedFile == null) {
@@ -212,7 +216,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                             val encodedFile = fileUri?.let { u -> runCatching { context.contentResolver.openInputStream(u)?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) } }.getOrNull() }
                             vm.send(draft, encoded, uri?.toString(), uri?.let { context.contentResolver.getType(it) } ?: "image/jpeg", selectedFileName, encodedFile, selectedFileMime)
                             draft = ""; selectedImage = null; selectedFile = null; selectedFileName = null; selectedFileMime = null
-                        }, enabled = !state.sending) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(Purple).padding(7.dp)) }
+                        }, enabled = !state.sending) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(AccentGradient).padding(7.dp)) }
                     }
                 }
                 Text("Vexora can make mistakes. Check important information.", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(top = 7.dp), textAlign = TextAlign.Center)
@@ -221,7 +225,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), reverseLayout = false, contentPadding = PaddingValues(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (state.messages.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(top = 100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Purple.copy(alpha=.14f)), contentAlignment = Alignment.Center) { Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(28.dp)) }
+                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Purple.copy(alpha=.22f), Blue.copy(alpha=.18f)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(28.dp)) }
                         Spacer(Modifier.height(18.dp)); Text("How can I help?", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                         Text("Ask anything. I'm Vexora.", color = Muted, modifier = Modifier.padding(top = 7.dp))
                     }
@@ -270,7 +274,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         }
     }
     if (dialog.isNotEmpty()) {
-        AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Surface1, titleContentColor = Color.White, textContentColor = Muted,
+        AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Color(0xFF12121D), titleContentColor = Color.White, textContentColor = Muted,
             title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; else -> "Settings" }) },
             text = {
                 Column {
