@@ -204,10 +204,10 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     }
     var ttsReady by remember { mutableStateOf(false) }
     val tts = remember(context) {
-        TextToSpeech(context) { result ->
-            ttsReady = result == TextToSpeech.SUCCESS
-            if (result == TextToSpeech.SUCCESS) tts.language = Locale.getDefault()
-        }
+        TextToSpeech(context) { result -> ttsReady = result == TextToSpeech.SUCCESS }
+    }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) tts.language = Locale.getDefault()
     }
     DisposableEffect(tts) {
         onDispose { tts.stop(); tts.shutdown() }
