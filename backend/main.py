@@ -54,6 +54,28 @@ class ChatInput(BaseModel):
     file_mime_type: str | None = Field(default=None, max_length=150)
 
 
+class DeviceRegistrationInput(BaseModel):
+    device_id: str = Field(min_length=8, max_length=128)
+    device_name: str = Field(default="Android device", min_length=1, max_length=120)
+    android_version: str | None = Field(default=None, max_length=40)
+    app_version: str | None = Field(default=None, max_length=40)
+    battery_percent: int | None = Field(default=None, ge=0, le=100)
+    is_charging: bool | None = None
+    country_code: str = Field(min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
+    location_consent: bool = False
+    location_latitude: float | None = Field(default=None, ge=-90, le=90)
+    location_longitude: float | None = Field(default=None, ge=-180, le=180)
+    location_accuracy_m: float | None = Field(default=None, ge=0, le=100000)
+
+    @classmethod
+    def validate_location_consent(cls, values):
+        return values
+
+
+class DeviceDecisionInput(BaseModel):
+    status: str = Field(pattern=r"^(approved|rejected|revoked)$")
+
+
 
 def get_supabase_auth_client() -> Client:
     """Create a public-key Supabase client used only to verify user access tokens."""
@@ -348,6 +370,116 @@ async def readiness() -> dict[str, str]:
         logger.exception("Supabase readiness check failed")
         raise HTTPException(status_code=503, detail="Supabase database is not reachable or the credentials are invalid.") from exc
     return {"status": "ready", "assistant": ASSISTANT_NAME, "database": "connected", "provider": provider}
+
+
+def require_owner(request: Request) -> str:
+    """Authorize Owner actions only for the server-configured, verified Supabase identity."""
+    configured_user_id = os.getenv("VEXORA_OWNER_USER_ID", "").strip()
+    configured_email = os.getenv("VEXORA_OWNER_EMAIL", "").strip().lower()
+    if not configured_user_id and not configured_email:
+        raise HTTPException(status_code=503, detail="Vexora Owner identity is not configured on the server.")
+    user_id = request.state.user_id
+    if configured_user_id:
+        if user_id != configured_user_id:
+            raise HTTPException(status_code=403, detail="Owner permission required.")
+        return user_id
+    header = request.headers.get("Authorization", "")
+    token = header.partition(" ")[2].strip()
+    try:
+        auth_user = get_supabase_auth_client().auth.get_user(token).user
+        verified_email = (getattr(auth_user, "email", None) or "").strip().lower()
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail="Could not verify Owner identity.") from exc
+    if not verified_email or verified_email != configured_email:
+        raise HTTPException(status_code=403, detail="Owner permission required.")
+    return user_id
+
+
+@app.post("/devices/register")
+async def register_device(payload: DeviceRegistrationInput, request: Request) -> dict[str, Any]:
+    """Create a pending device request; optional location is accepted only with explicit consent."""
+    user_id = request.state.user_id
+    if payload.location_consent:
+        if payload.location_latitude is None or payload.location_longitude is None:
+            raise HTTPException(status_code=422, detail="Location consent requires a current location fix.")
+    elif any(v is not None for v in (payload.location_latitude, payload.location_longitude, payload.location_accuracy_m)):
+        raise HTTPException(status_code=422, detail="Location values require explicit location consent.")
+    client = get_supabase_client()
+    if client is None:
+        raise HTTPException(status_code=503, detail="Device approval database is not configured.")
+    try:
+        profile = client.table("user_profiles").select("vexora_id").eq("user_id", user_id).limit(1).execute()
+        if profile.data:
+            client.table("user_profiles").update({"country_code": payload.country_code.upper()}).eq("user_id", user_id).execute()
+            profile = client.table("user_profiles").select("vexora_id").eq("user_id", user_id).limit(1).execute()
+        else:
+            profile = client.table("user_profiles").insert({"user_id": user_id, "country_code": payload.country_code.upper()}).execute()
+        existing = (client.table("device_access_requests").select("id,status")
+                    .eq("user_id", user_id).eq("device_id", payload.device_id).limit(1).execute())
+        device_values = {
+            "device_name": payload.device_name,
+            "android_version": payload.android_version,
+            "app_version": payload.app_version,
+            "battery_percent": payload.battery_percent,
+            "is_charging": payload.is_charging,
+            "country_code": payload.country_code.upper(),
+            "location_consent": payload.location_consent,
+            "location_latitude": payload.location_latitude if payload.location_consent else None,
+            "location_longitude": payload.location_longitude if payload.location_consent else None,
+            "location_accuracy_m": payload.location_accuracy_m if payload.location_consent else None,
+        }
+        if existing.data:
+            client.table("device_access_requests").update(device_values).eq("id", existing.data[0]["id"]).execute()
+            status = existing.data[0]["status"]
+        else:
+            created = client.table("device_access_requests").insert({
+                **device_values, "user_id": user_id, "device_id": payload.device_id, "status": "pending"
+            }).execute()
+            status = (created.data or [{}])[0].get("status", "pending")
+        return {"status": status, "vexora_id": (profile.data or [{}])[0].get("vexora_id")}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Device registration failed")
+        raise HTTPException(status_code=503, detail="Could not register this device.") from exc
+
+
+@app.get("/owner/device-requests")
+async def owner_device_requests(request: Request) -> dict[str, list[dict[str, Any]]]:
+    """List device access requests for the verified Owner only."""
+    require_owner(request)
+    client = get_supabase_client()
+    if client is None:
+        raise HTTPException(status_code=503, detail="Device approval database is not configured.")
+    try:
+        result = (client.table("device_access_requests")
+                  .select("id,user_id,device_id,device_name,android_version,app_version,battery_percent,is_charging,country_code,location_consent,location_latitude,location_longitude,location_accuracy_m,status,requested_at")
+                  .order("requested_at", desc=True).limit(100).execute())
+        return {"requests": result.data or []}
+    except Exception as exc:
+        logger.exception("Owner could not list device requests")
+        raise HTTPException(status_code=503, detail="Could not load device requests.") from exc
+
+
+@app.post("/owner/device-requests/{request_id}/decision")
+async def owner_device_decision(request_id: str, payload: DeviceDecisionInput, request: Request) -> dict[str, str]:
+    """Approve, reject, or revoke one device; Owner identity is checked server-side."""
+    owner_id = require_owner(request)
+    client = get_supabase_client()
+    if client is None:
+        raise HTTPException(status_code=503, detail="Device approval database is not configured.")
+    try:
+        result = (client.table("device_access_requests")
+                  .update({"status": payload.status, "reviewed_at": "now()", "reviewed_by": owner_id})
+                  .eq("id", request_id).execute())
+        if not result.data:
+            raise HTTPException(status_code=404, detail="Device request not found.")
+        return {"status": payload.status}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Owner device decision failed")
+        raise HTTPException(status_code=503, detail="Could not update device access.") from exc
 
 
 @app.get("/memory")
