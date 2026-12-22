@@ -204,7 +204,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                             val encodedFile = fileUri?.let { u -> runCatching { context.contentResolver.openInputStream(u)?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) } }.getOrNull() }
                             vm.send(draft, encoded, uri?.toString(), uri?.let { context.contentResolver.getType(it) } ?: "image/jpeg", selectedFileName, encodedFile, selectedFileMime)
                             draft = ""; selectedImage = null; selectedFile = null; selectedFileName = null; selectedFileMime = null
-                        }) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(Purple).padding(7.dp)) }
+                        }, enabled = !state.sending) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(Purple).padding(7.dp)) }
                     }
                 }
                 Text("Vexora can make mistakes. Check important information.", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(top = 7.dp), textAlign = TextAlign.Center)
