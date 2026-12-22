@@ -3,7 +3,7 @@
 -- attributed to a user automatically. New application writes must always set user_id.
 
 alter table public.messages
-  add column if not exists user_id uuid,
+  add column if not exists user_id uuid references auth.users(id) on delete cascade,
   add column if not exists client_message_id uuid;
 
 alter table public.memories
