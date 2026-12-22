@@ -17,12 +17,15 @@ import main  # noqa: E402
 
 class VexoraApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.device_gate_patcher = patch.dict(os.environ, {"VEXORA_DEVICE_APPROVAL_REQUIRED": "false"})
+        self.device_gate_patcher.start()
         self.auth_patcher = patch("main.resolve_supabase_user", return_value="11111111-1111-4111-8111-111111111111")
         self.auth_patcher.start()
         self.client = TestClient(main.app, headers={"Authorization": "Bearer unit-test-token"})
 
     def tearDown(self) -> None:
         self.auth_patcher.stop()
+        self.device_gate_patcher.stop()
 
     def test_private_routes_require_bearer_token(self) -> None:
         unauthenticated = TestClient(main.app)
@@ -68,6 +71,58 @@ class VexoraApiTests(unittest.TestCase):
         response = self.client.post("/chat", json={"session_id": "unit-test", "message": "Hello"})
         self.assertEqual(response.status_code, 503)
         self.assertIn("Supabase is required", response.json()["detail"])
+
+    def test_device_protected_routes_require_approved_device_header(self) -> None:
+        with patch.dict(os.environ, {"VEXORA_DEVICE_APPROVAL_REQUIRED": "true"}):
+            response = self.client.get("/memory")
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("not registered", response.json()["detail"])
+
+    def test_owner_identity_uses_configured_user_id(self) -> None:
+        from starlette.requests import Request
+        request = Request({"type": "http", "headers": []})
+        request.state.user_id = "owner-user-id"
+        with patch.dict(os.environ, {"VEXORA_OWNER_USER_ID": "owner-user-id"}):
+            self.assertEqual(main.require_owner(request), "owner-user-id")
+
+    def test_non_owner_cannot_use_owner_actions(self) -> None:
+        from starlette.requests import Request
+        request = Request({"type": "http", "headers": []})
+        request.state.user_id = "ordinary-user-id"
+        with patch.dict(os.environ, {"VEXORA_OWNER_USER_ID": "owner-user-id"}):
+            with self.assertRaises(main.HTTPException) as error:
+                main.require_owner(request)
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_device_registration_requires_valid_country_code(self) -> None:
+        with self.assertRaises(Exception):
+            main.DeviceRegistrationInput(
+                device_id="device-12345678",
+                country_code="Pakistan",
+            )
+
+    def test_device_registration_rejects_location_without_consent(self) -> None:
+        payload = main.DeviceRegistrationInput(
+            device_id="device-12345678",
+            country_code="PK",
+            location_consent=False,
+            location_latitude=33.6,
+            location_longitude=73.0,
+        )
+        with self.assertRaises(main.HTTPException) as error:
+            main.validate_device_location(payload)
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_device_registration_allows_location_only_after_consent(self) -> None:
+        payload = main.DeviceRegistrationInput(
+            device_id="device-12345678",
+            country_code="PK",
+            location_consent=True,
+            location_latitude=33.6,
+            location_longitude=73.0,
+            location_accuracy_m=50,
+        )
+        main.validate_device_location(payload)
 
     def test_chat_request_generates_client_message_id(self) -> None:
         first = main.ChatInput(session_id="s", message="hello")
