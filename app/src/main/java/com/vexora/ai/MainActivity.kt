@@ -202,21 +202,25 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         })
         onDispose { speechRecognizer?.cancel(); speechRecognizer?.destroy() }
     }
-    val tts = remember(context) { TextToSpeech(context, null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember(context) {
+        TextToSpeech(context) { result ->
+            ttsReady = result == TextToSpeech.SUCCESS
+            if (result == TextToSpeech.SUCCESS) tts.language = Locale.getDefault()
+        }
+    }
     DisposableEffect(tts) {
-        tts.language = Locale.getDefault()
         onDispose { tts.stop(); tts.shutdown() }
     }
-    LaunchedEffect(state.messages.lastOrNull()?.id, speakerEnabled) {
+    LaunchedEffect(state.messages.lastOrNull()?.id, speakerEnabled, ttsReady) {
         val last = state.messages.lastOrNull()
-        if (speakerEnabled && last?.role == "assistant" && last.text.isNotBlank()) {
+        if (ttsReady && speakerEnabled && last?.role == "assistant" && last.text.isNotBlank()) {
             tts.speak(last.text, TextToSpeech.QUEUE_FLUSH, null, last.id)
         } else if (!speakerEnabled) tts.stop()
     }
     LaunchedEffect(Unit) { vm.checkBackend { status = it } }
     LaunchedEffect(state.isAuthenticated) {
         if (state.isAuthenticated && dialog == "auth") dialog = ""
-        if (!state.isAuthenticated && dialog.isBlank()) dialog = "auth"
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     ModalNavigationDrawer(
