@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.vexora.ai"
     compileSdk = 35
-    val supabaseUrl = System.getenv("SUPABASE_URL") ?: "https://zatphqjhombyaugckxsh.supabase.co"
+    val supabaseUrl = System.getenv("SUPABASE_URL") ?: "https://zwomvpsyvuqotooqmwvy.supabase.co"
     val supabasePublishableKey = System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: (project.findProperty("SUPABASE_PUBLISHABLE_KEY") as String? ?: "")
     val escapedSupabaseUrl = supabaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
     val escapedPublishableKey = supabasePublishableKey.replace("\\", "\\\\").replace("\"", "\\\"")

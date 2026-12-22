@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
@@ -89,17 +90,26 @@ private val Black = Color(0xFF09090B)
 private val Surface1 = Color(0xFF141416)
 private val Surface2 = Color(0xFF1E1F24)
 private val Purple = Color(0xFF9B8AFB)
-private val Blue = Color(0xFF55B8FF)
-private val AppGradient = Brush.verticalGradient(listOf(Color(0xFF09090B), Color(0xFF151025), Color(0xFF071522)))
-private val AccentGradient = Brush.horizontalGradient(listOf(Color(0xFF9B8AFB), Color(0xFF55B8FF)))
+private val Blue = Color(0xFFB69CFF)
+private val AppGradient = Brush.verticalGradient(listOf(Color(0xFF050506), Color(0xFF100B19), Color(0xFF070609)))
+private val AccentGradient = Brush.horizontalGradient(listOf(Color(0xFF8C5BDB), Color(0xFFC4A5FF), Color(0xFF7040B5)))
 private val Muted = Color(0xFF92929B)
 
 class MainActivity : ComponentActivity() {
+    private var oauthCallback by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        oauthCallback = intent?.data
         window.statusBarColor = android.graphics.Color.rgb(9,9,11)
         window.navigationBarColor = android.graphics.Color.rgb(9,9,11)
-        setContent { VexoraTheme { VexoraApp() } }
+        setContent { VexoraTheme { VexoraApp(oauthCallback = oauthCallback) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        oauthCallback = intent.data
     }
 }
 
@@ -114,7 +124,7 @@ private fun VexoraTheme(content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VexoraApp(vm: ChatViewModel = viewModel()) {
+private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -219,6 +229,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         } else if (!speakerEnabled) tts.stop()
     }
     LaunchedEffect(Unit) { vm.checkBackend { status = it } }
+    LaunchedEffect(oauthCallback) { oauthCallback?.let { vm.completeOAuthCallback(it) } }
     LaunchedEffect(state.isAuthenticated) {
         if (state.isAuthenticated && dialog == "auth") dialog = ""
     }
@@ -226,7 +237,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = Color(0xFF11101B), modifier = Modifier.fillMaxHeight().width(320.dp)) {
+            ModalDrawerSheet(drawerContainerColor = Color(0xFF100B16), modifier = Modifier.fillMaxHeight().width(320.dp)) {
                 Column(Modifier.fillMaxSize().padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(Purple.copy(alpha=.18f)), contentAlignment = Alignment.Center) {
@@ -235,7 +246,19 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         Spacer(Modifier.width(12.dp))
                         Text("Vexora", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     }
-                    Spacer(Modifier.height(26.dp))
+                    Spacer(Modifier.height(24.dp))
+                    Text("WORKSPACE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DrawerFeatureCard("Profile", "Account & identity", Icons.Default.Person, Modifier.weight(1f)) { dialog = "profile"; scope.launch { drawerState.close() } }
+                        DrawerFeatureCard("Apps & Plugins", "Extend Vexora", Icons.Default.Extension, Modifier.weight(1f)) { dialog = "plugins"; scope.launch { drawerState.close() } }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DrawerFeatureCard("New Chat", "Start fresh", Icons.Default.Add, Modifier.weight(1f)) { vm.newChat(); scope.launch { drawerState.close() } }
+                        DrawerFeatureCard("Settings", "Preferences", Icons.Default.Settings, Modifier.weight(1f)) { dialog = "settings"; scope.launch { drawerState.close() } }
+                    }
+                    Spacer(Modifier.height(24.dp))
                     Text("CHAT HISTORY", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
                     TextField(value = chatSearch, onValueChange = { chatSearch = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text("Search chats", color = Muted, fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = TextFieldDefaults.colors(focusedContainerColor = Surface2, unfocusedContainerColor = Surface2, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
@@ -272,26 +295,22 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         Scaffold(modifier = Modifier.background(AppGradient), containerColor = Color.Transparent, topBar = {
             Row(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(64.dp)
-                    .background(Brush.horizontalGradient(listOf(Black, Color(0xFF21183B), Color(0xFF0C2032))))
+                    .background(Brush.horizontalGradient(listOf(Black, Color(0xFF211333), Color(0xFF100B18))))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CircleIcon(Icons.Default.Menu, "Open sidebar") { scope.launch { drawerState.open() } }
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Vexora", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text(state.currentTitle, color = Muted, fontSize = 10.sp, maxLines = 1)
+                    
                 }
-                CircleIcon(Icons.Default.Videocam, "Show something to Vexora") { camera.launch(null) }
-                Spacer(Modifier.width(3.dp))
-                CircleIcon(Icons.Default.Call, "Voice call") {
-                    callMode = if (callMode == "voice") "" else "voice"
-                    if (callMode == "voice") startVoiceInput() else { speechRecognizer?.cancel(); isListening = false }
-                }
+                TextButton(onClick = { vm.newChat() }) { Icon(Icons.Default.Add, null, tint = Purple); Text("New chat", color = Color.White, fontSize = 12.sp) }
+                Spacer(Modifier.width(2.dp))
+                CircleIcon(Icons.Default.Lock, "Privacy and account") { dialog = "profile" }
                 Spacer(Modifier.width(3.dp))
                 Box {
                     CircleIcon(Icons.Default.MoreHoriz, "Open menu") { menuExpanded = true }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(Color(0xFF171522))) {
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(Color(0xFF17111F))) {
                         DropdownMenuItem(text = { Text("Menu", fontWeight = FontWeight.Bold, color = Purple) }, onClick = {}, enabled = false)
                         DropdownMenuItem(text = { Text("Rename chat") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { menuExpanded = false; rename = state.currentTitle; dialog = "rename" })
                         DropdownMenuItem(text = { Text("Memory manager") }, leadingIcon = { Icon(Icons.Default.Save, null) }, onClick = { menuExpanded = false; vm.refreshMemories(); dialog = "memory" })
@@ -303,12 +322,12 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 }
             }
         }, bottomBar = {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF10101A), Color(0xFF101C2B))))) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF09080D), Color(0xFF100B18))))) {
                 if (callMode == "voice") {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF21183B), Color(0xFF10283A))))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF251637), Color(0xFF160F20))))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -321,7 +340,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                             Icon(if (isListening) Icons.Default.Stop else Icons.Default.Mic, "Toggle microphone", tint = Purple)
                         }
                         IconButton(onClick = { speakerEnabled = !speakerEnabled; if (!speakerEnabled) tts.stop() }) {
-                            Icon(if (speakerEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker on or off", tint = if (speakerEnabled) Blue else Muted)
+                            Icon(if (speakerEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Speaker on or off", tint = if (speakerEnabled) Purple else Muted)
                         }
                         IconButton(onClick = { callMode = ""; speechRecognizer?.cancel(); isListening = false }) {
                             Icon(Icons.Default.Close, "End voice chat", tint = Color(0xFFFF8C9B))
@@ -337,7 +356,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Brush.horizontalGradient(listOf(Surface1, Color(0xFF211B38), Color(0xFF10283A))))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF15111B), Color(0xFF29183D), Color(0xFF17101F))))
                         .padding(horizontal = 7.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
@@ -350,7 +369,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                     }
                     if (draft.isBlank() && selectedImage == null && selectedFile == null) {
                         IconButton(onClick = { if (isListening) speechRecognizer?.stopListening() else startVoiceInput() }) {
-                            Icon(if (isListening) Icons.Default.Stop else Icons.Default.Mic, "Speak and auto-send after pause", tint = if (isListening) Blue else Purple)
+                            Icon(if (isListening) Icons.Default.Stop else Icons.Default.Mic, "Speak and auto-send after pause", tint = if (isListening) Purple else Purple)
                         }
                     } else {
                         IconButton(onClick = {
@@ -364,18 +383,12 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                     }
                 }
                 Text("Vexora can make mistakes. Check important information.", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp), textAlign = TextAlign.Center)
-                NavigationBar(containerColor = Color(0xFF0C0D14), tonalElevation = 0.dp, modifier = Modifier.height(66.dp)) {
-                    NavigationBarItem(selected = dialog == "profile", onClick = { dialog = "profile" }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Profile", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
-                    NavigationBarItem(selected = dialog == "plugins", onClick = { dialog = "plugins" }, icon = { Icon(Icons.Default.Extension, null) }, label = { Text("Plugins", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
-                    NavigationBarItem(selected = false, onClick = { vm.newChat() }, icon = { Icon(Icons.Default.Add, null) }, label = { Text("New chat", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
-                    NavigationBarItem(selected = dialog == "settings", onClick = { dialog = "settings" }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Settings", fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Purple.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted))
-                }
             }
         }) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), reverseLayout = false, contentPadding = PaddingValues(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (state.messages.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(top = 100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Purple.copy(alpha=.22f), Blue.copy(alpha=.18f)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(28.dp)) }
+                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Purple.copy(alpha=.22f), Purple.copy(alpha=.14f)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(28.dp)) }
                         Spacer(Modifier.height(18.dp)); Text("How can I help?", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                         Text("Ask anything. I'm Vexora.", color = Muted, modifier = Modifier.padding(top = 7.dp))
                     }
@@ -408,15 +421,18 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 "attach" -> {
                     SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
                     SheetAction("Gallery", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
-                    SheetAction("Files / Docs", Icons.Default.FolderOpen) { sheet = ""; documentPicker.launch("*/*") }
-                    SheetAction("Quick Save to Memory", Icons.Default.Save) { sheet = ""; dialog = "memory" }
+                    SheetAction("Photos", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
+                    SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
+                    SheetAction("PDF / Files", Icons.Default.FolderOpen) { sheet = ""; documentPicker.launch("*/*") }
+                    SheetAction("Memory", Icons.Default.Save) { sheet = ""; dialog = "memory" }
+                    SheetAction("Apps & Plugins", Icons.Default.Extension) { sheet = ""; dialog = "plugins" }
                 }
             }
             Spacer(Modifier.height(28.dp))
         }
     }
     if (dialog.isNotEmpty()) {
-        AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Color(0xFF12121D), titleContentColor = Color.White, textContentColor = Muted,
+        AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Color(0xFF15101D), titleContentColor = Color.White, textContentColor = Muted,
             title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; "profile" -> "Profile"; "plugins" -> "Plugins"; else -> "Settings" }) },
             text = {
                 Column {
@@ -434,8 +450,27 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         }
                         "status" -> Text(status)
                         "profile" -> Text(if (state.isAuthenticated) "You are signed in. Your chats and memories sync with your Vexora account." else "You are using Vexora without signing in.", color = Muted, fontSize = 13.sp)
-                        "plugins" -> Text("Plugin connections will appear here when supported plugins are configured for the Android app.", color = Muted, fontSize = 13.sp)
+                        "plugins" -> Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                            Text("VEXORA APP MARKETPLACE", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("Connect tools as they become available. New integrations can be registered as independent features.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                            VexoraFeatureRegistry.items.forEach { feature ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).clip(RoundedCornerShape(14.dp)).background(Surface2).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Extension, null, tint = Purple)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) { Text(feature.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(feature.description, color = Muted, fontSize = 11.sp) }
+                                    Text("Coming soon", color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                        }
                         "auth" -> {
+                            OutlinedButton(onClick = { vm.startOAuth("google") }, modifier = Modifier.fillMaxWidth(), enabled = !state.authBusy) {
+                                Text("Continue with Google", color = Color.White)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = { vm.startOAuth("github") }, modifier = Modifier.fillMaxWidth(), enabled = !state.authBusy) {
+                                Text("Continue with GitHub", color = Color.White)
+                            }
+                            Text("OR", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
                             OutlinedTextField(value = authEmail, onValueChange = { authEmail = it }, label = { Text("Email") }, singleLine = true)
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(value = authPassword, onValueChange = { authPassword = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
@@ -494,6 +529,23 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
 
 
 @Composable
+private fun DrawerFeatureCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(17.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF38234F), Color(0xFF1B1327), Color(0xFF100D15))))
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(Purple.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color(0xFFC5A5FF), modifier = Modifier.size(17.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(subtitle, color = Color(0xFFB4A9C1), fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+@Composable
 private fun VoiceWaveform(active: Boolean, level: Float, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "voice-wave")
     val phase by transition.animateFloat(
@@ -511,7 +563,7 @@ private fun VoiceWaveform(active: Boolean, level: Float, modifier: Modifier = Mo
             val amplitude = size.height * 0.42f * wave * if (active) level.coerceAtLeast(0.25f) else 0.45f
             val x = gap + i * gap * 2f
             drawLine(
-                color = if (active) Blue else Purple.copy(alpha = 0.55f),
+                color = Purple.copy(alpha = if (active) 1f else 0.55f),
                 start = Offset(x, centerY - amplitude),
                 end = Offset(x, centerY + amplitude),
                 strokeWidth = 2.4.dp.toPx(),
