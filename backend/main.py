@@ -125,7 +125,7 @@ async def supabase_auth_middleware(request: Request, call_next):
         except HTTPException as exc:
             return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
         data_routes = path in {"/chat", "/memory", "/sessions"} or path.startswith("/sessions/")
-        if data_routes:
+        if data_routes and os.getenv("VEXORA_DEVICE_APPROVAL_REQUIRED", "true").strip().lower() == "true":
             device_id = request.headers.get("X-Vexora-Device-Id", "").strip()
             if not device_id:
                 return JSONResponse(status_code=403, content={"detail": "This device is not registered. Request Owner approval first."})
