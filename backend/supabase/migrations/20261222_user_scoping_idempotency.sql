@@ -22,15 +22,32 @@ create table if not exists public.chat_sessions (
 -- Remove the old global memory-key uniqueness rule so each user can use the
 -- same memory key independently. Existing NULL-owner rows remain legacy data.
 alter table public.memories drop constraint if exists memories_key_key;
-create unique index if not exists memories_user_key_uidx
-  on public.memories (user_id, key)
-  where user_id is not null;
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'memories_user_id_key_unique'
+      and conrelid = 'public.memories'::regclass
+  ) then
+    alter table public.memories
+      add constraint memories_user_id_key_unique unique (user_id, key);
+  end if;
+end $;
 
 -- A single request can create one user row and one assistant row. This unique
 -- index prevents duplicate persistence when Android retries the same request.
-create unique index if not exists messages_user_session_client_role_uidx
-  on public.messages (user_id, session_id, client_message_id, role)
-  where user_id is not null and client_message_id is not null;
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'messages_user_session_client_role_unique'
+      and conrelid = 'public.messages'::regclass
+  ) then
+    alter table public.messages
+      add constraint messages_user_session_client_role_unique
+      unique (user_id, session_id, client_message_id, role);
+  end if;
+end $;
 
 create index if not exists messages_user_session_created_idx
   on public.messages (user_id, session_id, created_at desc);
