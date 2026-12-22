@@ -326,7 +326,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                 }
                 if (selectedImage != null || selectedFile != null) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (selectedImage != null) "Image attached" else "File: \${selectedFileName ?: "document"}", color = Purple, modifier = Modifier.weight(1f))
+                        Text(if (selectedImage != null) "Image attached" else "File: ${selectedFileName ?: "document"}", color = Purple, modifier = Modifier.weight(1f))
                         IconButton(onClick = { selectedImage = null; selectedFile = null; selectedFileName = null; selectedFileMime = null }) { Icon(Icons.Default.Close, null, tint = Muted) }
                     }
                 }
