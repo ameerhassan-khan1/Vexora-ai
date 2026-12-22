@@ -48,21 +48,47 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(sessions = store.sessions())
     }
 
+    private data class PendingChatRequest(
+        val message: String,
+        val imageBase64: String?,
+        val imageUri: String?,
+        val imageMimeType: String,
+        val fileName: String?,
+        val fileBase64: String?,
+        val fileMimeType: String?
+    )
+
+    private var lastRequest: PendingChatRequest? = null
+
     fun send(message: String, imageBase64: String? = null, imageUri: String? = null, imageMimeType: String = "image/jpeg", fileName: String? = null, fileBase64: String? = null, fileMimeType: String? = null) {
         if (message.isBlank() && imageBase64 == null && fileBase64 == null) return
+        if (_state.value.sending) return
+        val submission = PendingChatRequest(message, imageBase64, imageUri, imageMimeType, fileName, fileBase64, fileMimeType)
+        lastRequest = submission
         viewModelScope.launch {
             val sessionId = _state.value.sessionId.ifBlank { store.session() }
-            val old = _state.value
-            val user = ChatMessage(role = "user", text = message.ifBlank { fileName?.let { "Attached: $it" } ?: if (imageBase64 != null) "Image attached" else "" }, imageUri = imageUri)
-            val pending = old.messages + user
-            _state.value = old.copy(sessionId = sessionId, messages = pending, sending = true, error = null)
+            val previousMessages = if (_state.value.sessionId == sessionId) _state.value.messages else store.messages(sessionId)
+            val user = ChatMessage(
+                role = "user",
+                text = message.ifBlank { fileName?.let { "Attached: $it" } ?: if (imageBase64 != null) "Image attached" else "" },
+                imageUri = imageUri
+            )
+            val pending = previousMessages + user
+            if (_state.value.sessionId == sessionId) {
+                _state.value = _state.value.copy(sessionId = sessionId, messages = pending, sending = true, error = null)
+            } else {
+                _state.value = _state.value.copy(sending = true, error = null)
+            }
             persist(sessionId, pending)
             try {
-                val request = ChatRequest(sessionId, message, imageBase64, imageMimeType, fileName, fileBase64, fileMimeType)
-                val response = ApiClient.api.chat(request)
-                val updated = _state.value.messages + ChatMessage(role = "assistant", text = response.reply, imageUrl = response.image_url)
-                _state.value = _state.value.copy(sessionId = response.session_id, messages = updated, sending = false, error = null, online = true)
+                val response = ApiClient.api.chat(ChatRequest(sessionId, message, imageBase64, imageMimeType, fileName, fileBase64, fileMimeType))
+                val updated = pending + ChatMessage(role = "assistant", text = response.reply, imageUrl = response.image_url)
                 persist(sessionId, updated)
+                _state.value = if (_state.value.sessionId == sessionId) {
+                    _state.value.copy(messages = updated, sending = false, error = null, online = true)
+                } else {
+                    _state.value.copy(sending = false, online = true)
+                }
             } catch (e: Exception) {
                 val detail = when {
                     e is HttpException && e.code() == 429 -> "Rate limit reached (429). Please wait and try again."
@@ -72,7 +98,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     e is HttpException -> "Request failed (${e.code()}): ${e.response()?.errorBody()?.string() ?: e.message()}"
                     else -> e.message ?: "Network error. Check your connection and retry."
                 }
-                _state.value = _state.value.copy(sending = false, online = false, error = detail)
+                if (_state.value.sessionId == sessionId) {
+                    _state.value = _state.value.copy(sending = false, online = false, error = detail)
+                } else {
+                    _state.value = _state.value.copy(sending = false, online = false)
+                }
             }
         }
     }
@@ -80,26 +110,29 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun retryLast() {
         val current = _state.value
         val last = current.messages.lastOrNull { it.role == "user" } ?: return
+        val retry = lastRequest ?: PendingChatRequest(last.text, null, last.imageUri, "image/jpeg", null, null, null)
         viewModelScope.launch {
             val cleaned = current.messages.dropLast(1)
             _state.value = _state.value.copy(messages = cleaned, error = null)
             persist(current.sessionId, cleaned)
-            send(last.text)
+            send(retry.message, retry.imageBase64, retry.imageUri, retry.imageMimeType, retry.fileName, retry.fileBase64, retry.fileMimeType)
         }
     }
 
     fun newChat() {
+        lastRequest = null
         viewModelScope.launch {
             val id = store.newSession()
-            _state.value = _state.value.copy(sessionId = id, sessions = store.sessions(), currentTitle = "New chat", messages = emptyList(), error = null, sending = false)
+            _state.value = _state.value.copy(sessionId = id, sessions = store.sessions(), currentTitle = "New chat", messages = emptyList(), error = null)
         }
     }
 
     fun openSession(id: String) {
+        lastRequest = null
         viewModelScope.launch {
             val messages = store.openSession(id)
             val sessions = store.sessions()
-            _state.value = _state.value.copy(sessionId = id, sessions = sessions, currentTitle = sessions.firstOrNull { it.id == id }?.title ?: "New chat", messages = messages, error = null, sending = false)
+            _state.value = _state.value.copy(sessionId = id, sessions = sessions, currentTitle = sessions.firstOrNull { it.id == id }?.title ?: "New chat", messages = messages, error = null)
         }
     }
 
