@@ -35,6 +35,21 @@ data class DeviceRegistrationRequest(
     val location_consent: Boolean = false
 )
 data class DeviceRegistrationResponse(val status: String = "pending", val vexora_id: String? = null)
+data class OwnerDeviceRequest(
+    val id: String,
+    val user_id: String,
+    val device_id: String,
+    val device_name: String,
+    val android_version: String? = null,
+    val app_version: String? = null,
+    val battery_percent: Int? = null,
+    val is_charging: Boolean? = null,
+    val country_code: String? = null,
+    val status: String,
+    val requested_at: String? = null
+)
+data class OwnerDeviceRequestsResponse(val requests: List<OwnerDeviceRequest> = emptyList())
+data class DeviceDecisionRequest(val status: String)
 data class HealthResponse(val status: String = "unknown", val assistant: String? = null)
 data class MemoryRecordDto(val id: String? = null, val key: String, val value: String, val updated_at: String? = null)
 data class MemoryListResponse(val memories: List<MemoryRecordDto> = emptyList())
@@ -59,6 +74,8 @@ data class AuthResponse(
 interface VexoraApi {
     @GET("health") suspend fun health(): HealthResponse
     @POST("devices/register") suspend fun registerDevice(@Body request: DeviceRegistrationRequest): DeviceRegistrationResponse
+    @GET("owner/device-requests") suspend fun ownerDeviceRequests(): OwnerDeviceRequestsResponse
+    @POST("owner/device-requests/{request_id}/decision") suspend fun decideDevice(@Path("request_id") requestId: String, @Body request: DeviceDecisionRequest): Map<String, String>
     @POST("chat") suspend fun chat(@Body request: ChatRequest): ChatResponse
     @GET("memory") suspend fun listMemories(): MemoryListResponse
     @POST("memory") suspend fun saveMemory(@Body request: MemoryRequest): Map<String, Any>
