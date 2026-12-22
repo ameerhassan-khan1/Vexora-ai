@@ -79,7 +79,7 @@ class VexoraApiTests(unittest.TestCase):
         auth = MagicMock()
         auth.auth.get_user.return_value = SimpleNamespace(user=SimpleNamespace(id="22222222-2222-4222-8222-222222222222"))
         with patch("main.get_supabase_auth_client", return_value=auth):
-            user_id = main.resolve_supabase_user("valid-access-token")
+            user_id = self.auth_patcher.temp_original("valid-access-token")
         self.assertEqual(user_id, "22222222-2222-4222-8222-222222222222")
         auth.auth.get_user.assert_called_once_with("valid-access-token")
 
