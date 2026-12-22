@@ -1,6 +1,9 @@
 package com.vexora.ai
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +14,8 @@ import retrofit2.HttpException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 data class VexoraUiState(
     val sessionId: String = "",
@@ -230,6 +235,65 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 val message = if (e is HttpException) e.response()?.errorBody()?.string() ?: e.message() else e.message
                 _state.value = _state.value.copy(authBusy = false, authError = message ?: "Authentication failed.")
+            }
+        }
+    }
+
+    fun startOAuth(provider: String) {
+        if (BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) {
+            _state.value = _state.value.copy(authError = "Supabase publishable key is missing from this build.")
+            return
+        }
+        if (provider != "google" && provider != "github") return
+        try {
+            val verifierBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            val verifier = Base64.encodeToString(verifierBytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+            val challenge = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+            tokenStore.saveOAuthVerifier(verifier)
+            val authUrl = Uri.parse(BuildConfig.SUPABASE_URL).buildUpon()
+                .appendPath("auth").appendPath("v1").appendPath("authorize")
+                .appendQueryParameter("provider", provider)
+                .appendQueryParameter("redirect_to", "vexora://auth/callback")
+                .appendQueryParameter("code_challenge", challenge)
+                .appendQueryParameter("code_challenge_method", "s256")
+                .appendQueryParameter("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                .build()
+            getApplication<Application>().startActivity(Intent(Intent.ACTION_VIEW, authUrl).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            _state.value = _state.value.copy(authError = null)
+        } catch (e: Exception) {
+            tokenStore.clearOAuthVerifier()
+            _state.value = _state.value.copy(authError = "Could not open social sign-in: " + (e.message ?: "unknown error"))
+        }
+    }
+
+    fun completeOAuthCallback(uri: Uri) {
+        val error = uri.getQueryParameter("error_description") ?: uri.getQueryParameter("error")
+        if (!error.isNullOrBlank()) {
+            tokenStore.clearOAuthVerifier()
+            _state.value = _state.value.copy(authBusy = false, authError = error)
+            return
+        }
+        val code = uri.getQueryParameter("code")
+        val verifier = tokenStore.oauthVerifier()
+        if (code.isNullOrBlank() || verifier.isNullOrBlank()) {
+            _state.value = _state.value.copy(authBusy = false, authError = "Social sign-in callback is incomplete. Please try again.")
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(authBusy = true, authError = null)
+            try {
+                val result = ApiClient.authApi.exchangePkce(BuildConfig.SUPABASE_PUBLISHABLE_KEY, PkceCredentials(auth_code = code, code_verifier = verifier))
+                val access = result.access_token
+                if (access.isNullOrBlank()) throw IllegalStateException(result.error_description ?: result.msg ?: "No access token was returned.")
+                tokenStore.save(access, result.refresh_token)
+                _state.value = _state.value.copy(isAuthenticated = true, authBusy = false, authError = null, error = null)
+                runCatching { syncCloudHistoryInternal() }
+                refreshMemories()
+            } catch (e: Exception) {
+                val detail = if (e is HttpException) e.response()?.errorBody()?.string() ?: e.message() else e.message
+                _state.value = _state.value.copy(authBusy = false, authError = detail ?: "Social sign-in failed.")
+            } finally {
+                tokenStore.clearOAuthVerifier()
             }
         }
     }

@@ -26,6 +26,10 @@ class TokenStore(context: Context) {
             .apply()
     }
 
+    fun saveOAuthVerifier(verifier: String) { preferences.edit().putString("oauth_code_verifier", verifier).apply() }
+    fun oauthVerifier(): String? = preferences.getString("oauth_code_verifier", null)
+    fun clearOAuthVerifier() { preferences.edit().remove("oauth_code_verifier").apply() }
+
     fun clear() {
         preferences.edit().clear().apply()
     }
