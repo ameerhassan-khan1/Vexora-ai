@@ -48,23 +48,26 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(sessions = store.sessions())
     }
 
-    fun send(message: String, imageBase64: String? = null, imageUri: String? = null, imageMimeType: String = "image/jpeg") {
-        if (message.isBlank() && imageBase64 == null) return
+    fun send(message: String, imageBase64: String? = null, imageUri: String? = null, imageMimeType: String = "image/jpeg", fileName: String? = null, fileBase64: String? = null, fileMimeType: String? = null) {
+        if (message.isBlank() && imageBase64 == null && fileBase64 == null) return
         viewModelScope.launch {
             val sessionId = _state.value.sessionId.ifBlank { store.session() }
             val old = _state.value
-            val user = ChatMessage(role = "user", text = message, imageUri = imageUri)
+            val user = ChatMessage(role = "user", text = message.ifBlank { fileName?.let { "Attached: $it" } ?: if (imageBase64 != null) "Image attached" else "" }, imageUri = imageUri)
             val pending = old.messages + user
             _state.value = old.copy(sessionId = sessionId, messages = pending, sending = true, error = null)
             persist(sessionId, pending)
             try {
-                val response = ApiClient.api.chat(ChatRequest(sessionId, message.ifBlank { "Please describe this image." }, imageBase64, imageMimeType))
+                val request = ChatRequest(sessionId, message, imageBase64, imageMimeType, fileName, fileBase64, fileMimeType)
+                val response = ApiClient.api.chat(request)
                 val updated = _state.value.messages + ChatMessage(role = "assistant", text = response.reply, imageUrl = response.image_url)
                 _state.value = _state.value.copy(sessionId = response.session_id, messages = updated, sending = false, error = null, online = true)
                 persist(sessionId, updated)
             } catch (e: Exception) {
                 val detail = when {
                     e is HttpException && e.code() == 429 -> "Rate limit reached (429). Please wait and try again."
+                    e is HttpException && e.code() == 413 -> "Attachment is too large. Choose a file under 8 MB."
+                    e is HttpException && e.code() == 415 -> "This file type is not supported by the current backend provider."
                     e is IOException -> "You appear to be offline. Check your connection and retry."
                     e is HttpException -> "Request failed (${e.code()}): ${e.response()?.errorBody()?.string() ?: e.message()}"
                     else -> e.message ?: "Network error. Check your connection and retry."
