@@ -6,6 +6,19 @@ plugins {
 android {
     namespace = "com.vexora.ai"
     compileSdk = 35
+    val supabaseUrl = System.getenv("SUPABASE_URL") ?: "https://zatphqjhombyaugckxsh.supabase.co"
+    val supabasePublishableKey = System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: (project.findProperty("SUPABASE_PUBLISHABLE_KEY") as String? ?: "")
+    val escapedSupabaseUrl = supabaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+    val escapedPublishableKey = supabasePublishableKey.replace("\\", "\\\\").replace("\"", "\\\"")
+    val signingStorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "release-keystore.jks"
+    signingConfigs {
+        create("release") {
+            storeFile = file(signingStorePath)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
     defaultConfig {
         applicationId = "com.vexora.ai"
         minSdk = 26
@@ -15,6 +28,12 @@ android {
         buildConfigField("String", "BASE_URL", "\"https://vexora-ai-production.up.railway.app/\"")
     }
     buildFeatures { compose = true; buildConfig = true }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
@@ -30,6 +49,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
