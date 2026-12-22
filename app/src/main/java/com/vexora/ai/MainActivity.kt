@@ -146,6 +146,8 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
     var selectedFileMime by remember { mutableStateOf<String?>(null) }
     var zoomImage by remember { mutableStateOf<String?>(null) }
     var menuMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var editDraft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Checking backend…") }
     var menuExpanded by remember { mutableStateOf(false) }
     var speakerEnabled by remember { mutableStateOf(true) }
@@ -287,6 +289,20 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                             Text(m.value, color = Muted, fontSize = 12.sp, maxLines = 2)
                         }
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { dialog = "profile"; scope.launch { drawerState.close() } }) {
+                            Icon(Icons.Default.Person, null, tint = Purple)
+                            Text("Profile", color = Color.White, fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { dialog = "plugins"; scope.launch { drawerState.close() } }) {
+                            Icon(Icons.Default.Extension, null, tint = Purple)
+                            Text("Plugins", color = Color.White, fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { dialog = "settings"; scope.launch { drawerState.close() } }) {
+                            Icon(Icons.Default.Settings, null, tint = Purple)
+                            Text("Settings", color = Color.White, fontSize = 11.sp)
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     Text("Vexora AI • Personal assistant", color = Muted, fontSize = 12.sp)
                 }
@@ -313,6 +329,10 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                     CircleIcon(Icons.Default.MoreHoriz, "Open menu") { menuExpanded = true }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(Color(0xFF17111F))) {
                         DropdownMenuItem(text = { Text("Menu", fontWeight = FontWeight.Bold, color = Purple) }, onClick = {}, enabled = false)
+                        DropdownMenuItem(text = { Text("New chat") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { menuExpanded = false; vm.newChat() })
+                        DropdownMenuItem(text = { Text("Attach image or file") }, leadingIcon = { Icon(Icons.Default.AttachFile, null) }, onClick = { menuExpanded = false; sheet = "attach" })
+                        DropdownMenuItem(text = { Text("Voice input") }, leadingIcon = { Icon(Icons.Default.Mic, null) }, onClick = { menuExpanded = false; startVoiceInput() })
+                        DropdownMenuItem(text = { Text(if (speakerEnabled) "Turn replies off" else "Turn replies on") }, leadingIcon = { Icon(if (speakerEnabled) Icons.Default.VolumeOff else Icons.Default.VolumeUp, null) }, onClick = { menuExpanded = false; speakerEnabled = !speakerEnabled; if (!speakerEnabled) tts.stop() })
                         DropdownMenuItem(text = { Text("Rename chat") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { menuExpanded = false; rename = state.currentTitle; dialog = "rename" })
                         DropdownMenuItem(text = { Text("Memory manager") }, leadingIcon = { Icon(Icons.Default.Save, null) }, onClick = { menuExpanded = false; vm.refreshMemories(); dialog = "memory" })
                         DropdownMenuItem(text = { Text("Backend status") }, leadingIcon = { Icon(Icons.Default.Wifi, null) }, onClick = { menuExpanded = false; vm.checkBackend { status = it }; dialog = "status" })
@@ -361,7 +381,6 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                         .padding(horizontal = 7.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    IconButton(onClick = { sheet = "attach" }) { Icon(Icons.Default.Add, null, tint = Muted) }
                     TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                         placeholder = { Text(if (isListening) "Listening…" else "Message Vexora", color = Muted) }, maxLines = 5,
                         colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
@@ -395,7 +414,14 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                     }
                 }
                 items(state.messages, key = { it.id }) { msg ->
-                    MessageItem(msg, onImage = { zoomImage = it }, onLongPress = { menuMessage = msg })
+                    MessageItem(msg, onImage = { zoomImage = it }, onLongPress = {
+                        if (msg.role == "user") {
+                            editTarget = msg
+                            editDraft = msg.text
+                        } else {
+                            menuMessage = msg
+                        }
+                    })
                 }
                 if (state.sending) item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -421,9 +447,7 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
             when (sheet) {
                 "attach" -> {
                     SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
-                    SheetAction("Gallery", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
-                    SheetAction("Photos", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
-                    SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
+                    SheetAction("Gallery / Photos", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
                     SheetAction("PDF / Files", Icons.Default.FolderOpen) { sheet = ""; documentPicker.launch("*/*") }
                     SheetAction("Memory", Icons.Default.Save) { sheet = ""; dialog = "memory" }
                     SheetAction("Apps & Plugins", Icons.Default.Extension) { sheet = ""; dialog = "plugins" }
@@ -555,11 +579,40 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
             text = { AsyncImage(model = zoomImage, contentDescription = "Image preview", modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp)) },
             containerColor = Black)
     }
+    if (editTarget != null) {
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            containerColor = Color(0xFF15101D),
+            title = { Text("Edit message", color = Color.White) },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 6,
+                    placeholder = { Text("Update your message") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        editTarget?.let { vm.editMessage(it.id, editDraft) }
+                        editTarget = null
+                    },
+                    enabled = editDraft.isNotBlank()
+                ) { Text("Save edit", color = Purple) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTarget = null }) { Text("Cancel", color = Muted) }
+            }
+        )
+    }
     if (menuMessage != null) {
         AlertDialog(onDismissRequest = { menuMessage = null }, title = { Text("Message actions") },
-            text = { Text("Edit or copy this message. Long-press actions are available for each chat message.") },
-            confirmButton = { TextButton(onClick = { draft = menuMessage?.text.orEmpty(); menuMessage = null }) { Text("Edit") } },
-            dismissButton = { TextButton(onClick = { menuMessage = null }) { Text("Close") } }, containerColor = Surface1)
+            text = { Text("This message does not have an edit action.") },
+            confirmButton = { TextButton(onClick = { menuMessage = null }) { Text("Close") } },
+            containerColor = Surface1)
     }
 }
 
