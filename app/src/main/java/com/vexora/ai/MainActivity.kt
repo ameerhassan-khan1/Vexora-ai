@@ -95,11 +95,20 @@ private val AccentGradient = Brush.horizontalGradient(listOf(Color(0xFF9B8AFB), 
 private val Muted = Color(0xFF92929B)
 
 class MainActivity : ComponentActivity() {
+    private var oauthCallback by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        oauthCallback = intent?.data
         window.statusBarColor = android.graphics.Color.rgb(9,9,11)
         window.navigationBarColor = android.graphics.Color.rgb(9,9,11)
-        setContent { VexoraTheme { VexoraApp() } }
+        setContent { VexoraTheme { VexoraApp(oauthCallback = oauthCallback) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        oauthCallback = intent.data
     }
 }
 
@@ -114,7 +123,7 @@ private fun VexoraTheme(content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VexoraApp(vm: ChatViewModel = viewModel()) {
+private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -219,6 +228,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         } else if (!speakerEnabled) tts.stop()
     }
     LaunchedEffect(Unit) { vm.checkBackend { status = it } }
+    LaunchedEffect(oauthCallback) { oauthCallback?.let { vm.completeOAuthCallback(it) } }
     LaunchedEffect(state.isAuthenticated) {
         if (state.isAuthenticated && dialog == "auth") dialog = ""
     }
@@ -436,6 +446,14 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         "profile" -> Text(if (state.isAuthenticated) "You are signed in. Your chats and memories sync with your Vexora account." else "You are using Vexora without signing in.", color = Muted, fontSize = 13.sp)
                         "plugins" -> Text("Plugin connections will appear here when supported plugins are configured for the Android app.", color = Muted, fontSize = 13.sp)
                         "auth" -> {
+                            OutlinedButton(onClick = { vm.startOAuth("google") }, modifier = Modifier.fillMaxWidth(), enabled = !state.authBusy) {
+                                Text("Continue with Google", color = Color.White)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = { vm.startOAuth("github") }, modifier = Modifier.fillMaxWidth(), enabled = !state.authBusy) {
+                                Text("Continue with GitHub", color = Color.White)
+                            }
+                            Text("OR", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
                             OutlinedTextField(value = authEmail, onValueChange = { authEmail = it }, label = { Text("Email") }, singleLine = true)
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(value = authPassword, onValueChange = { authPassword = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
