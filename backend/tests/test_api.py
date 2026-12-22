@@ -6,7 +6,8 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -73,6 +74,40 @@ class VexoraApiTests(unittest.TestCase):
         second = main.ChatInput(session_id="s", message="hello")
         self.assertTrue(first.client_message_id)
         self.assertNotEqual(first.client_message_id, second.client_message_id)
+
+    def test_supabase_user_resolution_uses_auth_server(self) -> None:
+        auth = MagicMock()
+        auth.auth.get_user.return_value = SimpleNamespace(user=SimpleNamespace(id="22222222-2222-4222-8222-222222222222"))
+        with patch("main.get_supabase_auth_client", return_value=auth):
+            user_id = main.resolve_supabase_user("valid-access-token")
+        self.assertEqual(user_id, "22222222-2222-4222-8222-222222222222")
+        auth.auth.get_user.assert_called_once_with("valid-access-token")
+
+    def test_message_retry_does_not_insert_duplicate_row(self) -> None:
+        query = MagicMock()
+        query.eq.return_value = query
+        query.limit.return_value = query
+        query.execute.side_effect = [
+            SimpleNamespace(data=[]),
+            SimpleNamespace(data=[{"id": "already-stored"}]),
+        ]
+        table = MagicMock()
+        table.select.return_value = query
+        table.insert.return_value.execute.return_value = SimpleNamespace(data=[])
+        client = MagicMock()
+        client.table.return_value = table
+
+        for _ in range(2):
+            main.save_message(
+                client,
+                "11111111-1111-4111-8111-111111111111",
+                "session-a",
+                "request-123",
+                "user",
+                "Hello",
+            )
+
+        self.assertEqual(table.insert.call_count, 1)
 
     def test_text_document_extraction(self) -> None:
         extracted = main.extract_document_text(b"Vexora document test", "note.txt", "text/plain")
