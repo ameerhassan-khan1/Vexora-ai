@@ -648,13 +648,13 @@ private fun VexoraSplashScreen() {
         val dropEasing = CubicBezierEasing(0.22f, 1.28f, 0.36f, 1f)
         launch {
             logoY.animateTo(14f, tween(522, easing = dropEasing))
-            logoY.animateTo(-6f, tween(198))
-            logoY.animateTo(0f, tween(180))
+            logoY.animateTo(-6f, tween(198, easing = dropEasing))
+            logoY.animateTo(0f, tween(180, easing = dropEasing))
         }
         launch {
             logoScale.animateTo(1.04f, tween(522, easing = dropEasing))
-            logoScale.animateTo(0.98f, tween(198))
-            logoScale.animateTo(1f, tween(180))
+            logoScale.animateTo(0.98f, tween(198, easing = dropEasing))
+            logoScale.animateTo(1f, tween(180, easing = dropEasing))
         }
         launch { logoRotation.animateTo(0f, tween(522, easing = dropEasing)) }
         launch { logoAlpha.animateTo(1f, tween(522, easing = dropEasing)) }
@@ -724,7 +724,11 @@ private fun VexoraSplashScreen() {
                 drawPath(
                     path = mark,
                     brush = Brush.linearGradient(
-                        colors = listOf(Color(0xFFD946EF), Color(0xFF7C3AED), Color(0xFF3B82F6)),
+                        colorStops = arrayOf(
+                            0f to Color(0xFFD946EF),
+                            0.52f to Color(0xFF7C3AED),
+                            1f to Color(0xFF3B82F6)
+                        ),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height)
                     )
