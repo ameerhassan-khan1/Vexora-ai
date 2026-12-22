@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 private val Context.vexoraStore by preferencesDataStore("vexora_local")
-data class ChatMessage(val id: String = UUID.randomUUID().toString(), val role: String, val text: String, val imageUri: String? = null, val imageUrl: String? = null)
+data class ChatMessage(val id: String = UUID.randomUUID().toString(), val role: String, val text: String, val imageUri: String? = null, val imageUrl: String? = null, val clientMessageId: String? = null)
 data class SavedMemory(val key: String, val value: String)
 data class ChatSession(val id: String, val title: String, val updatedAt: Long = System.currentTimeMillis())
 
@@ -73,6 +73,22 @@ class LocalStore(private val context: Context) {
     suspend fun messages(sessionId: String): List<ChatMessage> {
         val raw = context.vexoraStore.data.first()[messagesKey(sessionId)]
         return decode<List<ChatMessage>>(raw).orEmpty()
+    }
+
+    suspend fun mergeCloudSession(sessionId: String, title: String, cloudMessages: List<ChatMessage>) {
+        context.vexoraStore.edit { prefs ->
+            val local = decode<List<ChatMessage>>(prefs[messagesKey(sessionId)]).orEmpty()
+            if (local.isEmpty() && cloudMessages.isNotEmpty()) {
+                prefs[messagesKey(sessionId)] = gson.toJson(cloudMessages.takeLast(100))
+            }
+            val index = decode<List<ChatSession>>(prefs[sessionsKey]).orEmpty()
+            val current = index.find { it.id == sessionId } ?: ChatSession(sessionId, title)
+            val safeTitle = if (current.title == "New chat") title else current.title
+            prefs[sessionsKey] = gson.toJson(
+                (listOf(current.copy(title = safeTitle, updatedAt = System.currentTimeMillis())) + index.filterNot { it.id == sessionId })
+                    .distinctBy { it.id }.take(50)
+            )
+        }
     }
 
     suspend fun renameSession(sessionId: String, title: String) {
