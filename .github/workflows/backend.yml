@@ -30,7 +30,7 @@ jobs:
       - name: Smoke test live Railway health endpoint
         run: |
           for attempt in {1..12}; do
-            if curl --fail --silent --show-error https://vexora-ai-production.up.railway.app/health; then
+            if curl --fail --silent --show-error https://vexora-ai-production.up.railway.app/health && curl --fail --silent --show-error https://vexora-ai-production.up.railway.app/ready; then
               exit 0
             fi
             sleep 5
