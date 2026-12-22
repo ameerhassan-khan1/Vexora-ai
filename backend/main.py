@@ -6,10 +6,13 @@ import binascii
 import io
 import logging
 import os
+import uuid
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from supabase import Client, create_client
@@ -42,6 +45,7 @@ class MemoryInput(BaseModel):
 class ChatInput(BaseModel):
     """A message sent to a Vexora conversation session."""
     session_id: str = Field(default="default", min_length=1, max_length=200)
+    client_message_id: str = Field(default_factory=lambda: str(uuid.uuid4()), min_length=1, max_length=100)
     message: str = Field(default="", max_length=20_000)
     image_base64: str | None = Field(default=None, max_length=12_000_000)
     image_mime_type: str = Field(default="image/jpeg", pattern=r"^image/(jpeg|png|webp)$")
@@ -49,6 +53,52 @@ class ChatInput(BaseModel):
     file_base64: str | None = Field(default=None, max_length=12_000_000)
     file_mime_type: str | None = Field(default=None, max_length=150)
 
+
+
+def get_supabase_auth_client() -> Client:
+    """Create a public-key Supabase client used only to verify user access tokens."""
+    url = os.getenv("SUPABASE_URL")
+    publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+    if not url or not publishable_key:
+        raise HTTPException(status_code=503, detail="Supabase Auth is not configured. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.")
+    try:
+        return create_client(url, publishable_key)
+    except Exception as exc:
+        logger.exception("Could not initialize Supabase Auth client")
+        raise HTTPException(status_code=503, detail="Supabase Auth configuration is invalid.") from exc
+
+
+def resolve_supabase_user(access_token: str) -> str:
+    """Ask Supabase Auth to validate the JWT; never trust unverified token claims."""
+    try:
+        result = get_supabase_auth_client().auth.get_user(access_token)
+        user = getattr(result, "user", None)
+        user_id = getattr(user, "id", None)
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid or expired access token.")
+        return str(user_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.info("Supabase rejected an access token: %s", type(exc).__name__)
+        raise HTTPException(status_code=401, detail="Invalid or expired access token.") from exc
+
+
+@app.middleware("http")
+async def supabase_auth_middleware(request: Request, call_next):
+    """Require a Supabase Auth bearer token on all private API routes."""
+    path = request.url.path
+    protected = path in {"/chat", "/memory", "/sessions"} or path.startswith("/sessions/")
+    if protected and request.method != "OPTIONS":
+        header = request.headers.get("Authorization", "")
+        scheme, _, token = header.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            return JSONResponse(status_code=401, content={"detail": "A Supabase access token is required."})
+        try:
+            request.state.user_id = await run_in_threadpool(resolve_supabase_user, token.strip())
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    return await call_next(request)
 
 def get_supabase_client() -> Client | None:
     """Create a server-side Supabase client, supporting the legacy misspelled Railway variable."""
@@ -64,17 +114,17 @@ def get_supabase_client() -> Client | None:
         raise HTTPException(status_code=503, detail="Supabase configuration is invalid.") from exc
 
 
-def load_context(client: Client | None, session_id: str) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+def load_context(client: Client | None, session_id: str, user_id: str) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Load recent chat history and memories, or empty context without Supabase."""
     if client is None:
         return [], []
     try:
         history_result = (
-            client.table("messages").select("role, content").eq("session_id", session_id)
+            client.table("messages").select("role, content").eq("user_id", user_id).eq("session_id", session_id)
             .order("created_at", desc=True).limit(8).execute()
         )
         history = [{"role": row["role"], "content": row["content"]} for row in reversed(history_result.data or [])]
-        memory_result = client.table("memories").select("key, value").order("updated_at", desc=True).limit(20).execute()
+        memory_result = client.table("memories").select("key, value").eq("user_id", user_id).order("updated_at", desc=True).limit(20).execute()
         memories = [{"key": row["key"], "value": row["value"]} for row in (memory_result.data or [])]
         return history, memories
     except Exception as exc:
@@ -228,13 +278,51 @@ async def generate_groq(
         raise HTTPException(status_code=502, detail="Groq returned an empty response.")
     return result
 
-def save_message(client: Client, session_id: str, role: str, content: str) -> None:
-    """Persist one message in Supabase."""
+
+def save_message(client: Client, user_id: str, session_id: str, client_message_id: str, role: str, content: str) -> None:
+    """Persist a message with a stable per-user request id; duplicate retries are harmless."""
+    row = {"user_id": user_id, "session_id": session_id, "client_message_id": client_message_id, "role": role, "content": content}
     try:
-        client.table("messages").insert({"session_id": session_id, "role": role, "content": content}).execute()
+        existing = (client.table("messages").select("id, content")
+            .eq("user_id", user_id).eq("session_id", session_id)
+            .eq("client_message_id", client_message_id).eq("role", role).limit(1).execute())
+        if existing.data:
+            return
+        client.table("messages").insert(row).execute()
     except Exception as exc:
+        try:
+            existing = (client.table("messages").select("id")
+                .eq("user_id", user_id).eq("session_id", session_id)
+                .eq("client_message_id", client_message_id).eq("role", role).limit(1).execute())
+            if existing.data:
+                return
+        except Exception:
+            pass
         logger.exception("Failed to save %s message", role)
-        raise HTTPException(status_code=503, detail="The reply was generated, but saving the conversation failed.") from exc
+        raise HTTPException(status_code=503, detail="Could not persist the conversation message.") from exc
+
+
+def get_existing_reply(client: Client, user_id: str, session_id: str, client_message_id: str) -> str | None:
+    """Return the assistant response already stored for a retried client request."""
+    result = (client.table("messages").select("content")
+        .eq("user_id", user_id).eq("session_id", session_id)
+        .eq("client_message_id", client_message_id).eq("role", "assistant").limit(1).execute())
+    return result.data[0]["content"] if result.data else None
+
+
+def upsert_chat_session(client: Client, user_id: str, session_id: str, title: str) -> None:
+    """Create/update the authenticated user's cloud session index."""
+    from datetime import datetime, timezone
+    try:
+        client.table("chat_sessions").upsert(
+            {"user_id": user_id, "session_id": session_id, "title": title[:100],
+             "updated_at": datetime.now(timezone.utc).isoformat()},
+            on_conflict="user_id,session_id",
+        ).execute()
+    except Exception as exc:
+        logger.exception("Failed to update cloud session index")
+        raise HTTPException(status_code=503, detail="Could not sync the chat session.") from exc
+
 
 
 @app.get("/health")
@@ -263,13 +351,14 @@ async def readiness() -> dict[str, str]:
 
 
 @app.get("/memory")
-async def list_memories() -> dict[str, list[dict[str, Any]]]:
-    """List saved memories for the Android memory manager."""
+async def list_memories(request: Request) -> dict[str, list[dict[str, Any]]]:
+    """List only the authenticated user's saved memories."""
+    user_id = request.state.user_id
     client = get_supabase_client()
     if client is None:
         return {"memories": []}
     try:
-        result = client.table("memories").select("id, key, value, updated_at").order("updated_at", desc=True).limit(100).execute()
+        result = client.table("memories").select("id, key, value, updated_at").eq("user_id", user_id).order("updated_at", desc=True).limit(100).execute()
         return {"memories": result.data or []}
     except Exception as exc:
         logger.exception("Failed to list memories")
@@ -277,16 +366,17 @@ async def list_memories() -> dict[str, list[dict[str, Any]]]:
 
 
 @app.post("/memory")
-async def save_memory(payload: MemoryInput) -> dict[str, Any]:
-    """Insert or update a memory by its unique key."""
+async def save_memory(payload: MemoryInput, request: Request) -> dict[str, Any]:
+    """Insert or update a memory by key within the authenticated user's account."""
+    user_id = request.state.user_id
     client = get_supabase_client()
     if client is None:
         raise HTTPException(status_code=503, detail="Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
     try:
         from datetime import datetime, timezone
         result = client.table("memories").upsert(
-            {"key": payload.key.strip(), "value": payload.value.strip(), "updated_at": datetime.now(timezone.utc).isoformat()},
-            on_conflict="key",
+            {"user_id": user_id, "key": payload.key.strip(), "value": payload.value.strip(), "updated_at": datetime.now(timezone.utc).isoformat()},
+            on_conflict="user_id,key",
         ).execute()
     except Exception as exc:
         logger.exception("Failed to save memory")
@@ -297,8 +387,9 @@ async def save_memory(payload: MemoryInput) -> dict[str, Any]:
 
 
 @app.post("/chat")
-async def chat(payload: ChatInput) -> dict[str, str]:
-    """Generate a reply, optionally process an image/document, and persist the exchange."""
+async def chat(payload: ChatInput, request: Request) -> dict[str, str]:
+    """Generate a reply for the authenticated user and persist it idempotently."""
+    user_id = request.state.user_id
     if not payload.message.strip() and not payload.image_base64 and not payload.file_base64:
         raise HTTPException(status_code=422, detail="Enter a message or attach a supported file.")
     image_data = decode_attachment(payload.image_base64)
@@ -310,7 +401,19 @@ async def chat(payload: ChatInput) -> dict[str, str]:
         if not extracted.strip():
             raise HTTPException(status_code=422, detail="No selectable text was found in this document.")
     client = get_supabase_client()
-    history, memories = load_context(client, payload.session_id)
+    if client is None:
+        raise HTTPException(status_code=503, detail="Supabase is required for authenticated chat persistence.")
+    try:
+        cached_reply = get_existing_reply(client, user_id, payload.session_id, payload.client_message_id)
+    except Exception as exc:
+        logger.exception("Idempotency lookup failed")
+        raise HTTPException(status_code=503, detail="Could not check message retry status.") from exc
+    if cached_reply is not None:
+        return {"assistant": ASSISTANT_NAME, "session_id": payload.session_id, "client_message_id": payload.client_message_id, "reply": cached_reply}
+    history, memories = load_context(client, payload.session_id, user_id)
+    stored_user_content = message or ("[Image attached]" if image_data else "[File attached]")
+    save_message(client, user_id, payload.session_id, payload.client_message_id, "user", stored_user_content[:20_000])
+    upsert_chat_session(client, user_id, payload.session_id, message[:100] or "New chat")
     instruction = build_system_instruction(memories)
     provider = os.getenv("AI_PROVIDER", "gemini").strip().lower()
     if provider == "groq":
@@ -319,8 +422,36 @@ async def chat(payload: ChatInput) -> dict[str, str]:
         reply = await generate_gemini(message, history, instruction, image_data, payload.image_mime_type)
     else:
         raise HTTPException(status_code=500, detail="Unsupported AI_PROVIDER. Choose 'gemini' or 'groq'.")
-    if client is not None:
-        stored_user_content = message or ("[Image attached]" if image_data else "[File attached]")
-        save_message(client, payload.session_id, "user", stored_user_content[:20_000])
-        save_message(client, payload.session_id, "assistant", reply)
-    return {"assistant": ASSISTANT_NAME, "session_id": payload.session_id, "reply": reply}
+    save_message(client, user_id, payload.session_id, payload.client_message_id, "assistant", reply)
+    return {"assistant": ASSISTANT_NAME, "session_id": payload.session_id, "client_message_id": payload.client_message_id, "reply": reply}
+
+
+@app.get("/sessions")
+async def list_sessions(request: Request) -> dict[str, list[dict[str, Any]]]:
+    """List cloud chat sessions belonging only to the authenticated user."""
+    client = get_supabase_client()
+    if client is None:
+        raise HTTPException(status_code=503, detail="Supabase is not configured.")
+    try:
+        result = (client.table("chat_sessions").select("session_id, title, created_at, updated_at")
+            .eq("user_id", request.state.user_id).order("updated_at", desc=True).limit(100).execute())
+        return {"sessions": result.data or []}
+    except Exception as exc:
+        logger.exception("Failed to list chat sessions")
+        raise HTTPException(status_code=503, detail="Could not load cloud chat history.") from exc
+
+
+@app.get("/sessions/{session_id}/messages")
+async def list_session_messages(session_id: str, request: Request) -> dict[str, Any]:
+    """Return messages only when they belong to this user and session."""
+    client = get_supabase_client()
+    if client is None:
+        raise HTTPException(status_code=503, detail="Supabase is not configured.")
+    try:
+        result = (client.table("messages").select("id, session_id, client_message_id, role, content, created_at")
+            .eq("user_id", request.state.user_id).eq("session_id", session_id)
+            .order("created_at", desc=False).limit(500).execute())
+        return {"session_id": session_id, "messages": result.data or []}
+    except Exception as exc:
+        logger.exception("Failed to load session messages")
+        raise HTTPException(status_code=503, detail="Could not load this conversation.") from exc
