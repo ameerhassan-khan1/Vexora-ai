@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -321,24 +322,17 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                 Column(Modifier.weight(1f)) {
                     
                 }
-                TextButton(onClick = { vm.newChat() }) { Icon(Icons.Default.Add, null, tint = Purple); Text("New chat", color = Color.White, fontSize = 12.sp) }
-                Spacer(Modifier.width(2.dp))
                 CircleIcon(Icons.Default.Lock, "Privacy and account") { dialog = "profile" }
                 Spacer(Modifier.width(3.dp))
+                CircleIcon(Icons.Default.Edit, "New chat") { vm.newChat() }
+                Spacer(Modifier.width(3.dp))
                 Box {
-                    CircleIcon(Icons.Default.MoreHoriz, "Open menu") { menuExpanded = true }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(Color(0xFF17111F))) {
-                        DropdownMenuItem(text = { Text("Menu", fontWeight = FontWeight.Bold, color = Purple) }, onClick = {}, enabled = false)
-                        DropdownMenuItem(text = { Text("New chat") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { menuExpanded = false; vm.newChat() })
-                        DropdownMenuItem(text = { Text("Attach image or file") }, leadingIcon = { Icon(Icons.Default.AttachFile, null) }, onClick = { menuExpanded = false; sheet = "attach" })
-                        DropdownMenuItem(text = { Text("Voice input") }, leadingIcon = { Icon(Icons.Default.Mic, null) }, onClick = { menuExpanded = false; startVoiceInput() })
-                        DropdownMenuItem(text = { Text(if (speakerEnabled) "Turn replies off" else "Turn replies on") }, leadingIcon = { Icon(if (speakerEnabled) Icons.Default.VolumeOff else Icons.Default.VolumeUp, null) }, onClick = { menuExpanded = false; speakerEnabled = !speakerEnabled; if (!speakerEnabled) tts.stop() })
-                        DropdownMenuItem(text = { Text("Rename chat") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { menuExpanded = false; rename = state.currentTitle; dialog = "rename" })
-                        DropdownMenuItem(text = { Text("Memory manager") }, leadingIcon = { Icon(Icons.Default.Save, null) }, onClick = { menuExpanded = false; vm.refreshMemories(); dialog = "memory" })
-                        DropdownMenuItem(text = { Text("Backend status") }, leadingIcon = { Icon(Icons.Default.Wifi, null) }, onClick = { menuExpanded = false; vm.checkBackend { status = it }; dialog = "status" })
-                        DropdownMenuItem(text = { Text(if (state.isAuthenticated) "Sign out" else "Sign in / Create account") }, leadingIcon = { Icon(Icons.Default.Person, null) }, onClick = { menuExpanded = false; if (state.isAuthenticated) vm.signOut() else dialog = "auth" })
-                        DropdownMenuItem(text = { Text("Clear current chat") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menuExpanded = false; vm.clearChat() })
-                        DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; dialog = "settings" })
+                    CircleIcon(Icons.Default.MoreVert, "Open menu") { menuExpanded = true }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.width(228.dp).background(Color(0xFF17111F))) {
+                        DropdownMenuItem(text = { Text(if (speakerEnabled) "Speaker: On" else "Speaker: Off") }, leadingIcon = { Icon(if (speakerEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, null) }, onClick = { menuExpanded = false; speakerEnabled = !speakerEnabled; if (!speakerEnabled) tts.stop() })
+                        DropdownMenuItem(text = { Text("Plugins Store") }, leadingIcon = { Icon(Icons.Default.Extension, null) }, onClick = { menuExpanded = false; dialog = "plugins" })
+                        DropdownMenuItem(text = { Text("Backend Status") }, leadingIcon = { Icon(Icons.Default.Wifi, null) }, onClick = { menuExpanded = false; vm.checkBackend { status = it }; dialog = "status" })
+                        DropdownMenuItem(text = { Text("Clear chat") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menuExpanded = false; vm.clearChat() })
                     }
                 }
             }
@@ -381,15 +375,15 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                         .padding(horizontal = 7.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                        placeholder = { Text(if (isListening) "Listening…" else "Message Vexora", color = Muted) }, maxLines = 5,
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
-                    IconButton(onClick = { speakerEnabled = !speakerEnabled; if (!speakerEnabled) tts.stop() }) {
-                        Icon(if (speakerEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Automatic voice reply on or off", tint = if (speakerEnabled) Blue else Muted)
+                    IconButton(onClick = { sheet = "attach" }, modifier = Modifier.size(46.dp)) {
+                        Icon(Icons.Default.Add, "Add attachment", tint = Purple, modifier = Modifier.size(27.dp))
                     }
+                    TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                        placeholder = { Text(if (isListening) "Listening…" else "Message Vexora...", color = Muted) }, maxLines = 5,
+                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
                     if (draft.isBlank() && selectedImage == null && selectedFile == null) {
                         IconButton(onClick = { if (isListening) speechRecognizer?.stopListening() else startVoiceInput() }) {
-                            Icon(if (isListening) Icons.Default.Stop else Icons.Default.Mic, "Speak and auto-send after pause", tint = if (isListening) Purple else Purple)
+                            Icon(if (isListening) Icons.Default.Stop else Icons.Default.Mic, "Speak and auto-send after pause", tint = Purple)
                         }
                     } else {
                         IconButton(onClick = {
@@ -446,11 +440,17 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
         ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Surface1, contentColor = Color.White) {
             when (sheet) {
                 "attach" -> {
-                    SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
-                    SheetAction("Gallery / Photos", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
-                    SheetAction("PDF / Files", Icons.Default.FolderOpen) { sheet = ""; documentPicker.launch("*/*") }
-                    SheetAction("Memory", Icons.Default.Save) { sheet = ""; dialog = "memory" }
-                    SheetAction("Apps & Plugins", Icons.Default.Extension) { sheet = ""; dialog = "plugins" }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Add to chat", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AttachmentTile("Camera", Icons.Default.CameraAlt, Modifier.weight(1f)) { sheet = ""; camera.launch(null) }
+                            AttachmentTile("Gallery", Icons.Default.Add, Modifier.weight(1f)) { sheet = ""; picker.launch("image/*") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AttachmentTile("PDF", Icons.Default.FolderOpen, Modifier.weight(1f)) { sheet = ""; documentPicker.launch("application/pdf") }
+                            AttachmentTile("Memory", Icons.Default.Save, Modifier.weight(1f)) { sheet = ""; dialog = "memory" }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(28.dp))
@@ -701,9 +701,14 @@ private fun CircleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     }
 }
 @Composable
-private fun SheetAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Purple); Spacer(Modifier.width(16.dp)); Text(label, fontSize = 15.sp)
+private fun AttachmentTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF2B1B3D), Color(0xFF17111F))))
+        .clickable(onClick = onClick).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Purple.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color(0xFFC5A5FF), modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 @Composable
