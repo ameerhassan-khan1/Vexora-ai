@@ -466,10 +466,6 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                             OutlinedButton(onClick = { vm.startOAuth("google") }, modifier = Modifier.fillMaxWidth(), enabled = !state.authBusy) {
                                 Text("Continue with Google", color = Color.White)
                             }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(onClick = { vm.startOAuth("github") }, modifier = Modifier.fillMaxWidth(), enabled = !state.authBusy) {
-                                Text("Continue with GitHub", color = Color.White)
-                            }
                             Text("OR", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
                             OutlinedTextField(value = authEmail, onValueChange = { authEmail = it }, label = { Text("Email") }, singleLine = true)
                             Spacer(Modifier.height(8.dp))
