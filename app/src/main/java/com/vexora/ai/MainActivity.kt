@@ -1,0 +1,313 @@
+package com.vexora.ai
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sparkles
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import android.util.Base64
+
+private val Black = Color(0xFF09090B)
+private val Surface1 = Color(0xFF141416)
+private val Surface2 = Color(0xFF1E1F24)
+private val Purple = Color(0xFF9B8AFB)
+private val Muted = Color(0xFF92929B)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(9,9,11)
+        window.navigationBarColor = android.graphics.Color.rgb(9,9,11)
+        setContent { VexoraTheme { VexoraApp() } }
+    }
+}
+
+@Composable
+private fun VexoraTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = Black, surface = Surface1, surfaceVariant = Surface2,
+        primary = Purple, onPrimary = Black, onBackground = Color.White,
+        onSurface = Color.White, onSurfaceVariant = Muted
+    ), content = content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VexoraApp(vm: ChatViewModel = viewModel()) {
+    val state by vm.state.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var draft by remember { mutableStateOf("") }
+    var drawer by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf("") }
+    var dialog by remember { mutableStateOf("") }
+    var rename by remember { mutableStateOf("") }
+    var memoryKey by remember { mutableStateOf("") }
+    var memoryValue by remember { mutableStateOf("") }
+    var selectedImage by remember { mutableStateOf<Uri?>(null) }
+    var zoomImage by remember { mutableStateOf<String?>(null) }
+    var menuMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var status by remember { mutableStateOf("Checking backend…") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> selectedImage = uri }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            val bytes = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+            val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            selectedImage = null
+            vm.send(draft, encoded, null); draft = ""
+        }
+    }
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) draft = listOf(draft, spoken).filter { it.isNotBlank() }.joinToString(" ")
+    }
+    LaunchedEffect(Unit) { vm.checkBackend { status = it } }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = Surface1, modifier = Modifier.fillMaxHeight().width(320.dp)) {
+                Column(Modifier.fillMaxSize().padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(Purple.copy(alpha=.18f)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Sparkles, null, tint = Purple)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text("Vexora", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(26.dp))
+                    Text("CHAT HISTORY", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Surface2).clickable { vm.newChat(); scope.launch { drawerState.close() } }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.ChatBubbleOutline, null, tint = Purple)
+                        Spacer(Modifier.width(10.dp)); Text("New conversation")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(if (state.messages.isEmpty()) "No messages in this chat yet" else "Current chat • ${state.messages.size} messages", color = Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(24.dp))
+                    Text("SAVED MEMORIES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    if (state.memories.isEmpty()) Text("Your saved memories will appear here.", color = Muted, fontSize = 13.sp)
+                    state.memories.forEach { m ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                            Text(m.key, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(m.value, color = Muted, fontSize = 12.sp, maxLines = 2)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("Vexora AI • Personal assistant", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+    ) {
+        Scaffold(containerColor = Black, topBar = {
+            Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircleIcon(Icons.Default.Menu, "Open sidebar") { scope.launch { drawerState.open() } }
+                Spacer(Modifier.weight(1f))
+                CircleIcon(Icons.Default.Add, "New chat") { vm.newChat() }
+                Spacer(Modifier.width(9.dp))
+                CircleIcon(Icons.Default.MoreHoriz, "More options") { sheet = "menu" }
+            }
+        }, bottomBar = {
+            Column(Modifier.fillMaxWidth().background(Black).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                if (selectedImage != null) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Image attached", color = Purple, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { selectedImage = null }) { Icon(Icons.Default.Close, null, tint = Muted) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Surface1).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.Bottom) {
+                    IconButton(onClick = { sheet = "attach" }) { Icon(Icons.Default.Add, null, tint = Muted) }
+                    TextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message Vexora", color = Muted) }, maxLines = 6, colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Purple))
+                    if (draft.isBlank() && selectedImage == null) {
+                        IconButton(onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM) }
+                            runCatching { speech.launch(intent) }
+                        }) { Icon(if (state.voiceMode) Icons.Default.GraphicEq else Icons.Default.Mic, "Voice input", tint = Purple) }
+                    } else {
+                        IconButton(onClick = {
+                            val uri = selectedImage
+                            val encoded = uri?.let { u -> runCatching {
+                                context.contentResolver.openInputStream(u)?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
+                            }.getOrNull() }
+                            vm.send(draft, encoded, uri?.toString()); draft = ""; selectedImage = null
+                        }) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(Purple).padding(7.dp)) }
+                    }
+                }
+                Text("Vexora can make mistakes. Check important information.", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(top = 7.dp), textAlign = TextAlign.Center)
+            }
+        }) { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), reverseLayout = false, contentPadding = PaddingValues(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (state.messages.isEmpty()) item {
+                    Column(Modifier.fillMaxWidth().padding(top = 100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Purple.copy(alpha=.14f)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Sparkles, null, tint = Purple, modifier = Modifier.size(28.dp)) }
+                        Spacer(Modifier.height(18.dp)); Text("How can I help?", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Ask anything. I'm Vexora.", color = Muted, modifier = Modifier.padding(top = 7.dp))
+                    }
+                }
+                items(state.messages, key = { it.id }) { msg ->
+                    MessageItem(msg, onImage = { zoomImage = it }, onLongPress = { menuMessage = msg })
+                }
+                if (state.sending) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Sparkles, null, tint = Purple, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp)); Text("Vexora is thinking…", color = Muted, fontSize = 14.sp)
+                    }
+                }
+                state.error?.let { error ->
+                    item {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface1).padding(14.dp)) {
+                            Text(error, color = Color(0xFFFFA6A6), fontSize = 13.sp)
+                            TextButton(onClick = { vm.retryLast() }) { Icon(Icons.Default.Refresh, null); Text("Retry") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (sheet.isNotEmpty()) {
+        ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Surface1, contentColor = Color.White) {
+            when (sheet) {
+                "menu" -> {
+                    SheetAction("Rename chat", Icons.Default.Edit) { sheet = ""; dialog = "rename" }
+                    SheetAction("Memory manager", Icons.Default.Save) { sheet = ""; dialog = "memory" }
+                    SheetAction("Backend status", Icons.Default.Wifi) { vm.checkBackend { status = it }; sheet = ""; dialog = "status" }
+                    SheetAction("Clear current chat", Icons.Default.Delete) { vm.clearChat(); sheet = "" }
+                    SheetAction("Settings", Icons.Default.Settings) { sheet = ""; dialog = "settings" }
+                }
+                "attach" -> {
+                    SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
+                    SheetAction("Gallery", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
+                    SheetAction("Files / Docs", Icons.Default.FolderOpen) { sheet = ""; picker.launch("*/*") }
+                    SheetAction("Quick Save to Memory", Icons.Default.Save) { sheet = ""; dialog = "memory" }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+    if (dialog.isNotEmpty()) {
+        AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Surface1, titleContentColor = Color.White, textContentColor = Muted,
+            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; else -> "Settings" }) },
+            text = {
+                Column {
+                    when(dialog) {
+                        "rename" -> OutlinedTextField(rename, { rename = it }, label = { Text("Chat name") })
+                        "memory" -> {
+                            OutlinedTextField(memoryKey, { memoryKey = it }, label = { Text("Memory key") })
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(memoryValue, { memoryValue = it }, label = { Text("Memory value") })
+                            Spacer(Modifier.height(10.dp))
+                            Text("Saved memories: ${state.memories.size}", color = Muted)
+                            state.memories.takeLast(4).forEach { Text("• ${it.key}: ${it.value}", color = Muted, fontSize = 12.sp) }
+                        }
+                        "status" -> Text(status)
+                        else -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Voice input mode", modifier = Modifier.weight(1f))
+                                Switch(checked = state.voiceMode, onCheckedChange = { vm.toggleVoiceMode() })
+                            }
+                            Text("API timeout: 75 seconds • automatic connection retry enabled. Speech recognition is provided by Android.", fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when(dialog) {
+                        "rename" -> vm.renameCurrent(rename)
+                        "memory" -> { vm.saveMemory(memoryKey, memoryValue); memoryKey = ""; memoryValue = "" }
+                    }
+                    dialog = ""
+                }) { Text(if (dialog == "status" || dialog == "settings") "Done" else "Save", color = Purple) }
+            },
+            dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Close", color = Muted) } }
+        )
+    }
+    if (zoomImage != null) {
+        AlertDialog(onDismissRequest = { zoomImage = null }, confirmButton = { TextButton(onClick = { zoomImage = null }) { Text("Close") } },
+            text = { AsyncImage(model = zoomImage, contentDescription = "Image preview", modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp)) },
+            containerColor = Black)
+    }
+    if (menuMessage != null) {
+        AlertDialog(onDismissRequest = { menuMessage = null }, title = { Text("Message actions") },
+            text = { Text("Edit or copy this message. Long-press actions are available for each chat message.") },
+            confirmButton = { TextButton(onClick = { draft = menuMessage?.text.orEmpty(); menuMessage = null }) { Text("Edit") } },
+            dismissButton = { TextButton(onClick = { menuMessage = null }) { Text("Close") } }, containerColor = Surface1)
+    }
+}
+
+@Composable
+private fun CircleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape).background(Surface1)) {
+        Icon(icon, contentDescription = label, tint = Color.White)
+    }
+}
+@Composable
+private fun SheetAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Purple); Spacer(Modifier.width(16.dp)); Text(label, fontSize = 15.sp)
+    }
+}
+@Composable
+private fun MessageItem(message: ChatMessage, onImage: (String) -> Unit, onLongPress: () -> Unit) {
+    val isUser = message.role == "user"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+        Column(Modifier.widthIn(max = 310.dp).pointerInput(message.id) { detectTapGestures(onLongPress = { onLongPress() }) }) {
+            if (!isUser) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Sparkles, null, tint = Purple, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(7.dp)); Text("Vexora", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (message.imageUri != null) AsyncImage(model = message.imageUri, contentDescription = "Attached image", modifier = Modifier.padding(top = 6.dp).size(150.dp).clip(RoundedCornerShape(15.dp)).clickable { onImage(message.imageUri) })
+            if (message.imageUrl != null) AsyncImage(model = message.imageUrl, contentDescription = "Assistant image", modifier = Modifier.padding(top = 6.dp).size(220.dp).clip(RoundedCornerShape(15.dp)).clickable { onImage(message.imageUrl) })
+            if (message.text.isNotBlank()) Text(message.text, modifier = Modifier.padding(top = if (isUser) 0.dp else 5.dp).then(if (isUser) Modifier.clip(RoundedCornerShape(20.dp)).background(Surface2).padding(horizontal = 15.dp, vertical = 11.dp) else Modifier.padding(start = 1.dp, top = 2.dp)), color = Color.White, fontSize = 15.sp, lineHeight = 22.sp)
+        }
+    }
+}
