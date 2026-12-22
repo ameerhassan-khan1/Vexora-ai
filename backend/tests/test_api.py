@@ -16,7 +16,22 @@ import main  # noqa: E402
 
 class VexoraApiTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.client = TestClient(main.app)
+        self.auth_patcher = patch("main.resolve_supabase_user", return_value="11111111-1111-4111-8111-111111111111")
+        self.auth_patcher.start()
+        self.client = TestClient(main.app, headers={"Authorization": "Bearer unit-test-token"})
+
+    def tearDown(self) -> None:
+        self.auth_patcher.stop()
+
+    def test_private_routes_require_bearer_token(self) -> None:
+        unauthenticated = TestClient(main.app)
+        response = unauthenticated.get("/memory")
+        self.assertEqual(response.status_code, 401)
+
+    def test_invalid_bearer_token_is_rejected(self) -> None:
+        with patch("main.resolve_supabase_user", side_effect=main.HTTPException(status_code=401, detail="Invalid token")):
+            response = self.client.get("/memory")
+        self.assertEqual(response.status_code, 401)
 
     def test_health_contract(self) -> None:
         response = self.client.get("/health")
@@ -46,17 +61,18 @@ class VexoraApiTests(unittest.TestCase):
         response = self.client.post("/chat", json={"session_id": "test", "message": " "})
         self.assertEqual(response.status_code, 422)
 
-    @patch.dict(os.environ, {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "unit-test-key"})
+    @patch.dict(os.environ, {"AI_PROVIDER": "groq", "GROQ_API_KEY": "unit-test-key"})
     @patch("main.get_supabase_client", return_value=None)
-    @patch("main.generate_gemini", new_callable=AsyncMock, return_value="Hello from Vexora")
-    def test_chat_works_without_supabase(self, _generate, _client) -> None:
+    def test_chat_requires_supabase_for_authenticated_persistence(self, _client) -> None:
         response = self.client.post("/chat", json={"session_id": "unit-test", "message": "Hello"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {
-            "assistant": "Vexora",
-            "session_id": "unit-test",
-            "reply": "Hello from Vexora",
-        })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Supabase is required", response.json()["detail"])
+
+    def test_chat_request_generates_client_message_id(self) -> None:
+        first = main.ChatInput(session_id="s", message="hello")
+        second = main.ChatInput(session_id="s", message="hello")
+        self.assertTrue(first.client_message_id)
+        self.assertNotEqual(first.client_message_id, second.client_message_id)
 
     def test_text_document_extraction(self) -> None:
         extracted = main.extract_document_text(b"Vexora document test", "note.txt", "text/plain")
