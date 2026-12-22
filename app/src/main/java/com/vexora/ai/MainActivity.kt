@@ -134,6 +134,9 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
     var dialog by remember { mutableStateOf("") }
     var rename by remember { mutableStateOf("") }
     var chatSearch by remember { mutableStateOf("") }
+    var renameTargetId by remember { mutableStateOf("") }
+    var deleteTargetId by remember { mutableStateOf("") }
+    var deleteTargetTitle by remember { mutableStateOf("") }
     var memoryKey by remember { mutableStateOf("") }
     var memoryValue by remember { mutableStateOf("") }
     var authEmail by remember { mutableStateOf("") }
@@ -240,71 +243,120 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = Color(0xFF100B16), modifier = Modifier.fillMaxHeight().width(320.dp)) {
-                Column(Modifier.fillMaxSize().padding(18.dp)) {
+            ModalDrawerSheet(
+                drawerContainerColor = Color(0xFF0D0B12),
+                modifier = Modifier.fillMaxHeight().width(320.dp)
+            ) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(Purple.copy(alpha=.18f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.AutoAwesome, null, tint = Purple)
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(14.dp))
+                                .background(Purple.copy(alpha = .18f)),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.AutoAwesome, null, tint = Purple) }
+                        Spacer(Modifier.width(10.dp))
+                        Text("VEXORA", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { callMode = "voice"; scope.launch { drawerState.close() } }) {
+                            Icon(Icons.Default.Call, "Voice call", tint = Muted)
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text("Vexora", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { callMode = "video"; scope.launch { drawerState.close() } }) {
+                            Icon(Icons.Default.Videocam, "Video call", tint = Muted)
+                        }
+                        IconButton(onClick = { scope.launch { drawerState.close() } }) {
+                            Icon(Icons.Default.Close, "Close sidebar", tint = Muted)
+                        }
                     }
-                    Spacer(Modifier.height(24.dp))
-                    Text("WORKSPACE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DrawerFeatureCard("Profile", "Account & identity", Icons.Default.Person, Modifier.weight(1f)) { dialog = "profile"; scope.launch { drawerState.close() } }
-                        DrawerFeatureCard("Apps & Plugins", "Extend Vexora", Icons.Default.Extension, Modifier.weight(1f)) { dialog = "plugins"; scope.launch { drawerState.close() } }
+                    Spacer(Modifier.height(20.dp))
+                    TextField(
+                        value = chatSearch, onValueChange = { chatSearch = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                        placeholder = { Text("Search Chats", color = Muted, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) },
+                        singleLine = true, shape = RoundedCornerShape(15.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Surface2, unfocusedContainerColor = Surface2,
+                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
+                        )
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF302044), Color(0xFF1B1725))))
+                            .clickable { dialog = "plugins"; scope.launch { drawerState.close() } }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = Purple)
+                        Spacer(Modifier.width(10.dp))
+                        Text("New Features", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.ArrowUpward, null, tint = Muted, modifier = Modifier.size(16.dp))
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DrawerFeatureCard("New Chat", "Start fresh", Icons.Default.Add, Modifier.weight(1f)) { vm.newChat(); scope.launch { drawerState.close() } }
-                        DrawerFeatureCard("Settings", "Preferences", Icons.Default.Settings, Modifier.weight(1f)) { dialog = "settings"; scope.launch { drawerState.close() } }
+                    Spacer(Modifier.height(20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("CHAT HISTORY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+                        Text("${state.sessions.size}", color = Muted, fontSize = 11.sp)
                     }
-                    Spacer(Modifier.height(24.dp))
-                    Text("CHAT HISTORY", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    TextField(value = chatSearch, onValueChange = { chatSearch = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text("Search chats", color = Muted, fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = TextFieldDefaults.colors(focusedContainerColor = Surface2, unfocusedContainerColor = Surface2, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Surface2).clickable { vm.newChat(); scope.launch { drawerState.close() } }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ChatBubbleOutline, null, tint = Purple)
-                        Spacer(Modifier.width(10.dp)); Text("New conversation")
+                    Spacer(Modifier.height(8.dp))
+                    if (state.sessions.none { it.title.contains(chatSearch, ignoreCase = true) }) {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(if (chatSearch.isBlank()) "No saved chats yet" else "No matching chats", color = Muted, fontSize = 13.sp)
+                        }
+                    } else {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            items(state.sessions.filter { it.title.contains(chatSearch, ignoreCase = true) }, key = { it.id }) { session ->
+                                var itemMenuExpanded by remember(session.id) { mutableStateOf(false) }
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(if (session.id == state.sessionId) Color(0xFF292136) else Color.Transparent)
+                                        .clickable { vm.openSession(session.id); scope.launch { drawerState.close() } }
+                                        .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.ChatBubbleOutline, null, tint = if (session.id == state.sessionId) Purple else Muted, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(9.dp))
+                                    Text(session.title, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                    Box {
+                                        IconButton(onClick = { itemMenuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Default.MoreHoriz, "Chat options", tint = Muted)
+                                        }
+                                        DropdownMenu(
+                                            expanded = itemMenuExpanded,
+                                            onDismissRequest = { itemMenuExpanded = false },
+                                            modifier = Modifier.background(Color(0xFF1A1522))
+                                        ) {
+                                            DropdownMenuItem(text = { Text("Rename Chat") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = {
+                                                itemMenuExpanded = false; renameTargetId = session.id; rename = session.title; dialog = "rename"
+                                            })
+                                            DropdownMenuItem(text = { Text("Connect with Another Chat") }, onClick = { itemMenuExpanded = false; status = "Chat linking is not available yet."; dialog = "status" })
+                                            DropdownMenuItem(text = { Text("Duplicate Chat") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { itemMenuExpanded = false; status = "Chat duplication is not available yet."; dialog = "status" })
+                                            DropdownMenuItem(text = { Text("Pin Chat") }, onClick = { itemMenuExpanded = false; status = "Chat pinning is not available yet."; dialog = "status" })
+                                            DropdownMenuItem(text = { Text("Move to Folder") }, leadingIcon = { Icon(Icons.Default.FolderOpen, null) }, onClick = { itemMenuExpanded = false; status = "Folders are not available yet."; dialog = "status" })
+                                            DropdownMenuItem(text = { Text("Archive Chat") }, onClick = { itemMenuExpanded = false; status = "Chat archiving is not available yet."; dialog = "status" })
+                                            DropdownMenuItem(text = { Text("Delete Chat", color = Color(0xFFFF8585)) }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }, onClick = {
+                                                itemMenuExpanded = false; deleteTargetId = session.id; deleteTargetTitle = session.title; dialog = "delete-session"
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
-                    if (state.sessions.isEmpty()) Text("No saved chats yet", color = Muted, fontSize = 13.sp)
-                    state.sessions.filter { it.title.contains(chatSearch, ignoreCase = true) }.forEach { session ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (session.id == state.sessionId) Surface2 else Color.Transparent).clickable { vm.openSession(session.id); scope.launch { drawerState.close() } }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.ChatBubbleOutline, null, tint = Muted, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(9.dp))
-                            Text(session.title, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                        }
-                    }
-                    Spacer(Modifier.height(24.dp))
-                    Text("SAVED MEMORIES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    if (state.memories.isEmpty()) Text("Your saved memories will appear here.", color = Muted, fontSize = 13.sp)
-                    state.memories.forEach { m ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                            Text(m.key, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text(m.value, color = Muted, fontSize = 12.sp, maxLines = 2)
-                        }
-                    }
+                    Divider(color = Color.White.copy(alpha = .08f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { dialog = "profile"; scope.launch { drawerState.close() } }) {
-                            Icon(Icons.Default.Person, null, tint = Purple)
-                            Text("Profile", color = Color.White, fontSize = 11.sp)
+                            Icon(Icons.Default.Person, null, tint = Purple); Spacer(Modifier.width(4.dp)); Text("Profile", color = Color.White, fontSize = 10.sp)
                         }
                         TextButton(onClick = { dialog = "plugins"; scope.launch { drawerState.close() } }) {
-                            Icon(Icons.Default.Extension, null, tint = Purple)
-                            Text("Plugins", color = Color.White, fontSize = 11.sp)
+                            Icon(Icons.Default.Extension, null, tint = Purple); Spacer(Modifier.width(4.dp)); Text("Plugins", color = Color.White, fontSize = 10.sp)
+                        }
+                        TextButton(onClick = { vm.newChat(); scope.launch { drawerState.close() } }) {
+                            Icon(Icons.Default.Add, null, tint = Purple); Spacer(Modifier.width(4.dp)); Text("New Chat", color = Color.White, fontSize = 10.sp)
                         }
                         TextButton(onClick = { dialog = "settings"; scope.launch { drawerState.close() } }) {
-                            Icon(Icons.Default.Settings, null, tint = Purple)
-                            Text("Settings", color = Color.White, fontSize = 11.sp)
+                            Icon(Icons.Default.Settings, null, tint = Purple); Spacer(Modifier.width(4.dp)); Text("Settings", color = Color.White, fontSize = 10.sp)
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    Text("Vexora AI • Personal assistant", color = Muted, fontSize = 12.sp)
                 }
             }
         }
@@ -458,11 +510,12 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
     }
     if (dialog.isNotEmpty()) {
         AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Color(0xFF15101D), titleContentColor = Color.White, textContentColor = Muted,
-            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; "profile" -> "Profile"; "owner" -> "Owner device approvals"; "plugins" -> "Plugins"; else -> "Settings" }) },
+            title = { Text(when(dialog) { "rename" -> "Rename chat"; "delete-session" -> "Delete chat?"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; "profile" -> "Profile"; "owner" -> "Owner device approvals"; "plugins" -> "Plugins"; else -> "Settings" }) },
             text = {
                 Column {
                     when(dialog) {
                         "rename" -> OutlinedTextField(rename, { rename = it }, label = { Text("Chat name") })
+                        "delete-session" -> Text("Delete \"$deleteTargetTitle\" from this device? This cannot be undone.", color = Muted)
                         "memory" -> {
                             OutlinedTextField(memoryKey, { memoryKey = it }, label = { Text("Memory key") })
                             Spacer(Modifier.height(8.dp))
@@ -556,7 +609,8 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
             confirmButton = {
                 TextButton(onClick = {
                     when(dialog) {
-                        "rename" -> { vm.renameCurrent(rename); dialog = "" }
+                        "rename" -> { vm.renameSession(renameTargetId, rename); dialog = ""; renameTargetId = "" }
+                        "delete-session" -> { vm.deleteSession(deleteTargetId); dialog = ""; deleteTargetId = ""; deleteTargetTitle = "" }
                         "memory" -> { vm.saveMemory(memoryKey, memoryValue); memoryKey = ""; memoryValue = ""; dialog = "" }
                         "auth" -> vm.authenticate(authEmail, authPassword, authCreateAccount)
                         "profile" -> {
@@ -565,7 +619,7 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                         "owner" -> { vm.loadOwnerRequests() }
                         else -> dialog = ""
                     }
-                }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "profile" -> if (state.isAuthenticated) "Sign out" else "Sign in"; "status", "settings", "plugins", "owner" -> "Refresh"; else -> "Save" }, color = Purple) }
+                }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "delete-session" -> "Delete"; "profile" -> if (state.isAuthenticated) "Sign out" else "Sign in"; "status", "settings", "plugins", "owner" -> "Refresh"; else -> "Save" }, color = Purple) }
             },
             dismissButton = {
                 if (dialog == "auth") {
