@@ -67,9 +67,6 @@ class DeviceRegistrationInput(BaseModel):
     location_longitude: float | None = Field(default=None, ge=-180, le=180)
     location_accuracy_m: float | None = Field(default=None, ge=0, le=100000)
 
-    @classmethod
-    def validate_location_consent(cls, values):
-        return values
 
 
 class DeviceDecisionInput(BaseModel):
@@ -394,6 +391,15 @@ async def readiness() -> dict[str, str]:
     return {"status": "ready", "assistant": ASSISTANT_NAME, "database": "connected", "provider": provider}
 
 
+def validate_device_location(payload: DeviceRegistrationInput) -> None:
+    """Never accept precise location fields unless the device explicitly consented."""
+    if payload.location_consent:
+        if payload.location_latitude is None or payload.location_longitude is None:
+            raise HTTPException(status_code=422, detail="Location consent requires a current location fix.")
+    elif any(v is not None for v in (payload.location_latitude, payload.location_longitude, payload.location_accuracy_m)):
+        raise HTTPException(status_code=422, detail="Location values require explicit location consent.")
+
+
 def require_owner(request: Request) -> str:
     """Authorize Owner actions only for the server-configured, verified Supabase identity."""
     configured_user_id = os.getenv("VEXORA_OWNER_USER_ID", "").strip()
@@ -421,11 +427,7 @@ def require_owner(request: Request) -> str:
 async def register_device(payload: DeviceRegistrationInput, request: Request) -> dict[str, Any]:
     """Create a pending device request; optional location is accepted only with explicit consent."""
     user_id = request.state.user_id
-    if payload.location_consent:
-        if payload.location_latitude is None or payload.location_longitude is None:
-            raise HTTPException(status_code=422, detail="Location consent requires a current location fix.")
-    elif any(v is not None for v in (payload.location_latitude, payload.location_longitude, payload.location_accuracy_m)):
-        raise HTTPException(status_code=422, detail="Location values require explicit location consent.")
+    validate_device_location(payload)
     client = get_supabase_client()
     if client is None:
         raise HTTPException(status_code=503, detail="Device approval database is not configured.")
