@@ -54,7 +54,7 @@ def get_supabase_client() -> Client | None:
     """Create a server-side Supabase client, supporting the legacy misspelled Railway variable."""
     url = os.getenv("SUPABASE_URL")
     # Keep compatibility with the existing Railway service variable; never expose its value.
-    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASS_SECRET_KEY")
+    service_role_key = (os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASS_SECRET_KEY"))
     if not url or not service_role_key:
         return None
     try:
