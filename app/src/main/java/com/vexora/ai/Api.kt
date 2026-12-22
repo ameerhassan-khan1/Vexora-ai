@@ -12,10 +12,13 @@ data class ChatRequest(val session_id: String, val message: String, val image_ba
 data class ChatResponse(val assistant: String = "Vexora", val session_id: String, val reply: String, val image_url: String? = null)
 data class MemoryRequest(val key: String, val value: String)
 data class HealthResponse(val status: String = "unknown", val assistant: String? = null)
+data class MemoryRecordDto(val id: String? = null, val key: String, val value: String, val updated_at: String? = null)
+data class MemoryListResponse(val memories: List<MemoryRecordDto> = emptyList())
 
 interface VexoraApi {
     @GET("health") suspend fun health(): HealthResponse
     @POST("chat") suspend fun chat(@Body request: ChatRequest): ChatResponse
+    @GET("memory") suspend fun listMemories(): MemoryListResponse
     @POST("memory") suspend fun saveMemory(@Body request: MemoryRequest): Map<String, Any>
 }
 object ApiClient {
