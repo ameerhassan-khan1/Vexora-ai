@@ -180,15 +180,29 @@ async def generate_gemini(
     return result
 
 
-async def generate_groq(message: str, history: list[dict[str, str]], system_instruction: str) -> str:
-    """Generate a response using the existing Groq deployment configuration."""
+async def generate_groq(
+    message: str,
+    history: list[dict[str, str]],
+    system_instruction: str,
+    image_data: bytes | None = None,
+    image_mime_type: str = "image/jpeg",
+) -> str:
+    """Generate text or image-aware responses using the existing Groq deployment."""
     api_key = os.getenv("GROQ_API_KEY")
-    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    model = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b") if image_data else os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     if not api_key:
         raise HTTPException(status_code=503, detail="Groq is selected but GROQ_API_KEY is not configured.")
-    messages: list[dict[str, str]] = [{"role": "system", "content": system_instruction}]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_instruction}]
     messages.extend({"role": item["role"], "content": item["content"]} for item in history)
-    messages.append({"role": "user", "content": message})
+    if image_data:
+        encoded = base64.b64encode(image_data).decode("ascii")
+        user_content: Any = [
+            {"type": "text", "text": message or "Describe this image."},
+            {"type": "image_url", "image_url": {"url": f"data:{image_mime_type};base64,{encoded}", "detail": "auto"}},
+        ]
+    else:
+        user_content = message
+    messages.append({"role": "user", "content": user_content})
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
             response = await client.post(
@@ -213,7 +227,6 @@ async def generate_groq(message: str, history: list[dict[str, str]], system_inst
     if not result:
         raise HTTPException(status_code=502, detail="Groq returned an empty response.")
     return result
-
 
 def save_message(client: Client, session_id: str, role: str, content: str) -> None:
     """Persist one message in Supabase."""
@@ -282,9 +295,7 @@ async def chat(payload: ChatInput) -> dict[str, str]:
     instruction = build_system_instruction(memories)
     provider = os.getenv("AI_PROVIDER", "gemini").strip().lower()
     if provider == "groq":
-        if image_data:
-            raise HTTPException(status_code=415, detail="Image understanding is not enabled for the configured Groq provider. Use Gemini for image attachments.")
-        reply = await generate_groq(message, history, instruction)
+        reply = await generate_groq(message, history, instruction, image_data, payload.image_mime_type)
     elif provider == "gemini":
         reply = await generate_gemini(message, history, instruction, image_data, payload.image_mime_type)
     else:
