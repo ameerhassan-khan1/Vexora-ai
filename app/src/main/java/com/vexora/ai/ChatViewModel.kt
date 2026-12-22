@@ -27,6 +27,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             _state.value = _state.value.copy(sessionId = store.session(), messages = store.messages(), memories = store.memories())
+            refreshMemories()
         }
     }
     private suspend fun persist(list: List<ChatMessage>) { store.saveMessages(list) }
@@ -63,12 +64,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // Session IDs remain stable API identifiers; the local title is shown in the UI only.
         _state.value = _state.value.copy(error = if (name.isBlank()) null else "Chat renamed: $name")
     }
+    fun refreshMemories() {
+        viewModelScope.launch {
+            runCatching { ApiClient.api.listMemories().memories }.onSuccess { remote ->
+                remote.forEach { store.addMemory(SavedMemory(it.key, it.value)) }
+                _state.value = _state.value.copy(memories = store.memories())
+            }
+        }
+    }
     fun saveMemory(key: String, value: String) {
         if (key.isBlank() || value.isBlank()) return
         viewModelScope.launch {
             try {
                 ApiClient.api.saveMemory(MemoryRequest(key.trim(), value.trim()))
                 store.addMemory(SavedMemory(key.trim(), value.trim()))
+                refreshMemories()
                 _state.value = _state.value.copy(memories = store.memories(), error = null)
             } catch (e: Exception) {
                 _state.value = _state.value.copy(error = "Memory save failed: ${e.message ?: "network error"}")
