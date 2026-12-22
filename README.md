@@ -52,7 +52,7 @@ Run `backend/supabase/schema.sql` in the Supabase SQL Editor before enabling dat
 
 Device access is checked server-side for chat, memory and session APIs. Each Android installation has an app-local device ID; an unapproved device cannot use protected APIs. Device registration reports device model, Android/app version and battery status. Location fields are rejected unless explicit location consent is supplied; this Android build does not request location or collect a camera verification image.
 
-Country IDs use the form `VX-{ISO-3166-1-alpha-2}-{RANDOM}`, for example `VX-PK-XXXXXXXXXX`. The country prefix is based on the phone's configured region and changes if the account's country code is changed.
+Country IDs use the form `VX-{ISO-3166-1-alpha-2}-{RANDOM}`, for example `VX-PK-XXXXXXXXXX`. The country prefix is prefilled from the phone's configured region and can be changed in the Profile screen using a two-letter ISO country code.
 
 Supported document extraction: TXT, Markdown, CSV, JSON, XML, HTML, text-based PDF and DOCX. Maximum attachment size is 8 MB. Scanned/image-only PDFs need OCR and are not parsed by this build.
 
