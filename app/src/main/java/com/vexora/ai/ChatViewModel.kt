@@ -35,7 +35,9 @@ data class VexoraUiState(
     val authBusy: Boolean = false,
     val authError: String? = null,
     val deviceStatus: String? = null,
-    val vexoraId: String? = null
+    val vexoraId: String? = null,
+    val ownerRequests: List<OwnerDeviceRequest> = emptyList(),
+    val ownerError: String? = null
 )
 
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
@@ -148,6 +150,32 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun registerDevice() {
         if (!_state.value.isAuthenticated) return
         viewModelScope.launch { registerDeviceInternal() }
+    }
+
+    fun loadOwnerRequests() {
+        if (!_state.value.isAuthenticated) return
+        viewModelScope.launch {
+            try {
+                val result = withAuthRetry { ApiClient.api.ownerDeviceRequests() }
+                _state.value = _state.value.copy(ownerRequests = result.requests, ownerError = null)
+            } catch (e: Exception) {
+                val detail = if (e is HttpException) e.response()?.errorBody()?.string() ?: e.message() else e.message
+                _state.value = _state.value.copy(ownerError = detail ?: "Could not load Owner requests.")
+            }
+        }
+    }
+
+    fun decideDevice(requestId: String, status: String) {
+        if (status !in setOf("approved", "rejected", "revoked")) return
+        viewModelScope.launch {
+            try {
+                withAuthRetry { ApiClient.api.decideDevice(requestId, DeviceDecisionRequest(status)) }
+                loadOwnerRequests()
+            } catch (e: Exception) {
+                val detail = if (e is HttpException) e.response()?.errorBody()?.string() ?: e.message() else e.message
+                _state.value = _state.value.copy(ownerError = detail ?: "Could not update device access.")
+            }
+        }
     }
 
     private suspend fun persist(sessionId: String, list: List<ChatMessage>) {
