@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -89,6 +91,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     var sheet by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf("") }
     var rename by remember { mutableStateOf("") }
+    var chatSearch by remember { mutableStateOf("") }
     var memoryKey by remember { mutableStateOf("") }
     var memoryValue by remember { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
@@ -134,13 +137,15 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                     Spacer(Modifier.height(26.dp))
                     Text("CHAT HISTORY", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
+                    TextField(value = chatSearch, onValueChange = { chatSearch = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), placeholder = { Text("Search chats", color = Muted, fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = TextFieldDefaults.colors(focusedContainerColor = Surface2, unfocusedContainerColor = Surface2, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+                    Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Surface2).clickable { vm.newChat(); scope.launch { drawerState.close() } }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.ChatBubbleOutline, null, tint = Purple)
                         Spacer(Modifier.width(10.dp)); Text("New conversation")
                     }
                     Spacer(Modifier.height(12.dp))
                     if (state.sessions.isEmpty()) Text("No saved chats yet", color = Muted, fontSize = 13.sp)
-                    state.sessions.forEach { session ->
+                    state.sessions.filter { it.title.contains(chatSearch, ignoreCase = true) }.forEach { session ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (session.id == state.sessionId) Surface2 else Color.Transparent).clickable { vm.openSession(session.id); scope.launch { drawerState.close() } }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.ChatBubbleOutline, null, tint = Muted, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(9.dp))
@@ -264,7 +269,9 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                             OutlinedTextField(memoryValue, { memoryValue = it }, label = { Text("Memory value") })
                             Spacer(Modifier.height(10.dp))
                             Text("Saved memories: ${state.memories.size}", color = Muted)
-                            state.memories.takeLast(4).forEach { Text("• ${it.key}: ${it.value}", color = Muted, fontSize = 12.sp) }
+                            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                                state.memories.forEach { Text("• ${it.key}: ${it.value}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+                            }
                         }
                         "status" -> Text(status)
                         else -> {
