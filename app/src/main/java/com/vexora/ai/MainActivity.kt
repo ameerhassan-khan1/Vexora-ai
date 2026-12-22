@@ -177,7 +177,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                             val encoded = uri?.let { u -> runCatching {
                                 context.contentResolver.openInputStream(u)?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
                             }.getOrNull() }
-                            vm.send(draft, encoded, uri?.toString()); draft = ""; selectedImage = null
+                            vm.send(draft, encoded, uri?.toString(), uri?.let { context.contentResolver.getType(it) } ?: "image/jpeg"); draft = ""; selectedImage = null
                         }) { Icon(Icons.Default.ArrowUpward, "Send", tint = Black, modifier = Modifier.clip(CircleShape).background(Purple).padding(7.dp)) }
                     }
                 }
