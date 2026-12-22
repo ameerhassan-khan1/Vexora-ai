@@ -350,7 +350,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } else _state.value = _state.value.copy(sessions = remaining)
         }
-    }\n\n    fun renameCurrent(name: String) {
+    }
+
+    fun renameCurrent(name: String) {
         val clean = name.trim().take(60)
         if (clean.isBlank()) return
         val id = _state.value.sessionId
