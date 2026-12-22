@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
@@ -305,7 +306,7 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                 }
                 TextButton(onClick = { vm.newChat() }) { Icon(Icons.Default.Add, null, tint = Purple); Text("New chat", color = Color.White, fontSize = 12.sp) }
                 Spacer(Modifier.width(2.dp))
-                CircleIcon(Icons.Default.Save, "Account and privacy") { dialog = "profile" }
+                CircleIcon(Icons.Default.Lock, "Privacy and account") { dialog = "profile" }
                 Spacer(Modifier.width(3.dp))
                 Box {
                     CircleIcon(Icons.Default.MoreHoriz, "Open menu") { menuExpanded = true }
@@ -452,11 +453,11 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                         "plugins" -> Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                             Text("VEXORA APP MARKETPLACE", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Text("Connect tools as they become available. New integrations can be registered as independent features.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-                            listOf("Files & Documents" to "Read and organize supported files", "Productivity" to "Tasks, notes and calendar tools", "Developer Tools" to "Code and project utilities", "Knowledge" to "Search connected knowledge sources").forEach { item ->
+                            VexoraFeatureRegistry.items.forEach { feature ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).clip(RoundedCornerShape(14.dp)).background(Surface2).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Extension, null, tint = Purple)
                                     Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) { Text(item.first, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(item.second, color = Muted, fontSize = 11.sp) }
+                                    Column(Modifier.weight(1f)) { Text(feature.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(feature.description, color = Muted, fontSize = 11.sp) }
                                     Text("Coming soon", color = Muted, fontSize = 10.sp)
                                 }
                             }
