@@ -433,7 +433,7 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
     }
     if (dialog.isNotEmpty()) {
         AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Color(0xFF15101D), titleContentColor = Color.White, textContentColor = Muted,
-            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; "profile" -> "Profile"; "plugins" -> "Plugins"; else -> "Settings" }) },
+            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; "profile" -> "Profile"; "owner" -> "Owner device approvals"; "plugins" -> "Plugins"; else -> "Settings" }) },
             text = {
                 Column {
                     when(dialog) {
@@ -449,7 +449,36 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                             }
                         }
                         "status" -> Text(status)
-                        "profile" -> Text(if (state.isAuthenticated) "You are signed in. Your chats and memories sync with your Vexora account." else "You are using Vexora without signing in.", color = Muted, fontSize = 13.sp)
+                        "profile" -> Column {
+                            Text(if (state.isAuthenticated) "You are signed in. Your chats and memories sync with your Vexora account." else "You are using Vexora without signing in.", color = Muted, fontSize = 13.sp)
+                            if (state.isAuthenticated) {
+                                Spacer(Modifier.height(8.dp))
+                                Text("Vexora ID: ${state.vexoraId ?: "Not assigned yet"}", color = Purple, fontSize = 12.sp)
+                                Text("This device: ${state.deviceStatus ?: "Checking approval"}", color = Muted, fontSize = 12.sp)
+                                TextButton(onClick = { vm.loadOwnerRequests(); dialog = "owner" }) { Text("Owner device approvals", color = Purple) }
+                            }
+                        }
+                        "owner" -> Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                            if (state.ownerError != null) Text(state.ownerError!!, color = Color(0xFFFFA6A6), fontSize = 12.sp)
+                            if (state.ownerRequests.isEmpty() && state.ownerError == null) Text("No device requests found.", color = Muted, fontSize = 13.sp)
+                            state.ownerRequests.forEach { item ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(Surface2).padding(10.dp)) {
+                                    Text(item.device_name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Account: ${item.user_id}", color = Muted, fontSize = 10.sp)
+                                    Text("Device: ${item.android_version ?: "Android"} • App ${item.app_version ?: "unknown"}", color = Muted, fontSize = 11.sp)
+                                    Text("Battery: ${item.battery_percent?.let { "$it%" } ?: "not shared"} • Country: ${item.country_code ?: "unknown"}", color = Muted, fontSize = 11.sp)
+                                    Text("Status: ${item.status}", color = Purple, fontSize = 11.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (item.status == "pending") {
+                                            TextButton(onClick = { vm.decideDevice(item.id, "approved") }) { Text("Approve") }
+                                            TextButton(onClick = { vm.decideDevice(item.id, "rejected") }) { Text("Reject") }
+                                        } else if (item.status == "approved") {
+                                            TextButton(onClick = { vm.decideDevice(item.id, "revoked") }) { Text("Revoke") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         "plugins" -> Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                             Text("VEXORA APP MARKETPLACE", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Text("Connect tools as they become available. New integrations can be registered as independent features.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -499,9 +528,10 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
                         "profile" -> {
                             if (state.isAuthenticated) { vm.signOut(); dialog = "" } else dialog = "auth"
                         }
+                        "owner" -> { vm.loadOwnerRequests() }
                         else -> dialog = ""
                     }
-                }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "profile" -> if (state.isAuthenticated) "Sign out" else "Sign in"; "status", "settings", "plugins" -> "Done"; else -> "Save" }, color = Purple) }
+                }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "profile" -> if (state.isAuthenticated) "Sign out" else "Sign in"; "status", "settings", "plugins", "owner" -> "Refresh"; else -> "Save" }, color = Purple) }
             },
             dismissButton = {
                 if (dialog == "auth") {
