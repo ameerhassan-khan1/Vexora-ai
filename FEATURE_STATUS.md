@@ -3,36 +3,34 @@
 Audit date: 2026-12-22  
 Scope: `ameerhassan-khan1/Vexora-ai`, branch `main`.
 
-Status meanings: **Implemented** = code exists; **Stubbed/partial** = UI or local-only behavior exists without the complete service flow; **Unverified** = cannot be confirmed from source or requires a live/device test.
+Status meanings: **Implemented** = code exists; **Partial** = code exists but needs configuration, schema migration, or end-to-end verification; **Unverified** = requires a live/device test.
 
-| Area | Status | Evidence / gap |
+| Area | Current status | Evidence / remaining requirement |
 |---|---|---|
-| FastAPI health/readiness | Implemented | `/health` and `/ready` routes exist; prior deployment smoke checks passed. |
-| Groq text/image-aware chat | Implemented | Backend calls Groq chat completions; provider/model availability still depends on Railway variables and provider account. |
-| Supabase message/memory persistence | Partial | Tables are queried, but current schema and queries do not scope records by authenticated user. |
-| Supabase JWT authentication | Not implemented | No bearer-token verification or authenticated user dependency is present in the current backend. |
-| Per-user authorization | Not implemented | Messages use only `session_id`; memories use a global `key`. |
-| Chat retry idempotency | Not implemented | Android retries the last request but sends no stable `client_message_id`; backend inserts messages without a deduplication key. |
-| Android token storage | Not implemented | Current Android dependencies and source do not include EncryptedSharedPreferences or a token-aware HTTP interceptor. |
-| Android 401 handling | Not implemented | No authentication token is attached; error mapping handles 429 and general HTTP errors but not 401-specific sign-in recovery. |
-| Android 429/timeout handling | Partial | 429 is mapped; OkHttp has a read timeout and IO errors are handled generally, but explicit timeout messaging is absent. |
-| Cross-device chat history | Not implemented | Chat sessions and messages are stored in Android DataStore only; backend has no session-list/history endpoints. |
-| Voice | Partial | Android speech recognizer provides speech-to-text dictation. No duplex/streaming voice conversation is implemented. |
-| Image generation | Not implemented | Existing image handling is image input/vision, not image generation. |
-| PDF text extraction | Implemented (text-based PDFs) | Backend extracts selectable text with pypdf. |
-| Scanned PDF OCR | Not implemented | No OCR pipeline or OCR dependency exists. |
-| DOCX/text document extraction | Implemented | Text-based document extraction exists, subject to the supported types and size limit. |
-| Android release signing | Not implemented | Current workflow builds and uploads a debug APK only; no release signing configuration exists. |
+| FastAPI health/readiness | Implemented | `/health` and `/ready` retained; earlier Railway smoke checks passed. |
+| Groq text/image-aware chat | Implemented | Existing Groq chat-completions integration retained. |
+| Supabase JWT authentication | Implemented in code; configuration pending | Private API middleware validates bearer tokens through Supabase Auth using `SUPABASE_PUBLISHABLE_KEY` (or legacy `SUPABASE_ANON_KEY`). |
+| Per-user authorization | Implemented in code; migration pending | `/chat`, `/memory`, and session history queries filter by verified `user_id`; apply the SQL migration before deployment. |
+| Chat retry idempotency | Implemented in code; migration pending | Android sends a stable `client_message_id`; backend checks stored assistant replies and persists each role once under a unique key. |
+| Android encrypted token storage | Implemented in code; build verification pending | Uses AndroidX EncryptedSharedPreferences through `TokenStore`. |
+| Android login / account creation | Implemented in code; Auth configuration pending | Supabase Auth password sign-in and sign-up UI; build needs `SUPABASE_PUBLISHABLE_KEY`. Email confirmation may be required by project settings. |
+| Android 401/429/timeout handling | Partial | 401 prompts sign-in, 429 is mapped, and socket timeout has a distinct message; refresh-token renewal is not yet wired. |
+| Cross-device chat history | Implemented in code; live verification pending | Backend `GET /sessions` and `GET /sessions/{session_id}/messages`; Android imports cloud sessions and messages into local DataStore. |
+| Voice | Partial | Android speech recognition is speech-to-text dictation; no duplex/streaming voice conversation. |
+| Image generation | Not implemented | Existing feature is image input/vision, not image generation. |
+| PDF text extraction | Implemented | Text-based PDFs are extracted with pypdf. |
+| Scanned PDF OCR | Not implemented | No OCR pipeline or OCR dependency. |
+| Android release signing | Configured in code; secrets pending | Workflow reads keystore/passwords only from GitHub Actions secrets; no keystore is committed. |
 | Physical Android device validation | Unverified | Requires installing and exercising the APK on a real device. |
-| Full authenticated end-to-end flow | Unverified | Cannot pass until auth, schema migration, Android login/token flow, and live testing are complete. |
+| Full authenticated end-to-end flow | Unverified | Requires SQL migration, Supabase publishable key, successful CI, live auth/chat/sync checks, and device validation. |
 
-## Required manual configuration
+## Manual configuration still required
 
-- Apply `backend/supabase/migrations/20261222_user_scoping_idempotency.sql` to the configured Supabase project before deploying code that requires the new columns/tables.
-- Configure the Supabase Auth public/publishable key for the chosen client sign-in flow. Never put the Supabase secret/service-role key in Android or Git.
-- Add GitHub Actions repository secrets for Android signing: `ANDROID_SIGNING_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
-- Confirm the intended Supabase Auth provider and sign-up policy in the Supabase dashboard.
+1. Apply `backend/supabase/migrations/20261222_user_scoping_idempotency.sql` to the configured Supabase project before deploying the new backend.
+2. Set Railway `SUPABASE_PUBLISHABLE_KEY` to the project's public/publishable key. Keep the existing secret/service-role key server-side only.
+3. Add GitHub Actions secrets: `SUPABASE_PUBLISHABLE_KEY`, `ANDROID_SIGNING_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+4. Configure Supabase Auth email/password sign-up and email-confirmation behavior as desired.
 
 ## Completion rule
 
-Do not mark Vexora 100% complete until the schema is applied, authenticated user isolation and idempotency tests pass, Android login/token/history flows pass, a signed release APK is produced from GitHub Actions, and a physical-device smoke test succeeds.
+Do not mark Vexora 100% complete until the migration is applied, backend/Android CI passes, auth and user-isolation tests pass, retry idempotency is verified against Supabase, cross-device history works on two devices, a signed release APK is produced, and a physical-device smoke test succeeds.
