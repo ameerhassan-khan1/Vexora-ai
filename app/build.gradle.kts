@@ -26,6 +26,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "BASE_URL", "\"https://vexora-ai-production.up.railway.app/\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$escapedSupabaseUrl/\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$escapedPublishableKey\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
