@@ -67,6 +67,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         lastRequest = submission
         viewModelScope.launch {
             val sessionId = _state.value.sessionId.ifBlank { store.session() }
+            if (_state.value.sessionId.isBlank()) {
+                _state.value = _state.value.copy(sessionId = sessionId)
+            }
             val previousMessages = if (_state.value.sessionId == sessionId) _state.value.messages else store.messages(sessionId)
             val user = ChatMessage(
                 role = "user",
