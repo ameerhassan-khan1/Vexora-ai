@@ -1,6 +1,9 @@
 package com.vexora.ai
 
 import android.app.Application
+import android.os.BatteryManager
+import android.os.Build
+import java.util.Locale
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
@@ -30,7 +33,9 @@ data class VexoraUiState(
     val voiceMode: Boolean = false,
     val isAuthenticated: Boolean = false,
     val authBusy: Boolean = false,
-    val authError: String? = null
+    val authError: String? = null,
+    val deviceStatus: String? = null,
+    val vexoraId: String? = null
 )
 
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
@@ -41,6 +46,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         ApiClient.setTokenProvider { tokenStore.accessToken() }
+        ApiClient.setDeviceIdProvider {
+            val prefs = app.getSharedPreferences("vexora_device", android.content.Context.MODE_PRIVATE)
+            prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+                prefs.edit().putString("device_id", it).apply()
+            }
+        }
         _state.value = _state.value.copy(isAuthenticated = !tokenStore.accessToken().isNullOrBlank())
         viewModelScope.launch {
             val id = store.session()
@@ -53,6 +64,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 memories = store.memories()
             )
             if (_state.value.isAuthenticated) {
+                runCatching { registerDeviceInternal() }
                 runCatching { syncCloudHistoryInternal() }
                 refreshMemories()
             }
@@ -98,6 +110,44 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = _state.value.copy(isAuthenticated = true, authError = null)
             return request()
         }
+    }
+
+    private suspend fun registerDeviceInternal() {
+        val app = getApplication<Application>()
+        val prefs = app.getSharedPreferences("vexora_device", android.content.Context.MODE_PRIVATE)
+        val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("device_id", it).apply()
+        }
+        val countryCode = Locale.getDefault().country.uppercase(Locale.ROOT)
+        if (!countryCode.matches(Regex("^[A-Z]{2}$"))) {
+            _state.value = _state.value.copy(deviceStatus = "country_required", authError = "Set your phone's region before requesting device approval.")
+            return
+        }
+        val battery = app.getSystemService(android.content.Context.BATTERY_SERVICE) as? BatteryManager
+        val batteryPercent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+        val payload = DeviceRegistrationRequest(
+            device_id = deviceId,
+            device_name = "${Build.MANUFACTURER} ${Build.MODEL}".take(120),
+            android_version = Build.VERSION.RELEASE,
+            app_version = BuildConfig.VERSION_NAME,
+            battery_percent = batteryPercent,
+            is_charging = null,
+            country_code = countryCode
+        )
+        try {
+            val result = withAuthRetry { ApiClient.api.registerDevice(payload) }
+            _state.value = _state.value.copy(deviceStatus = result.status, vexoraId = result.vexora_id)
+            if (result.status != "approved") {
+                _state.value = _state.value.copy(error = "This device is ${result.status}. Vexora access will be available after Owner approval.")
+            }
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(deviceStatus = "request_failed", error = "Device approval request failed: ${e.message ?: "network error"}")
+        }
+    }
+
+    fun registerDevice() {
+        if (!_state.value.isAuthenticated) return
+        viewModelScope.launch { registerDeviceInternal() }
     }
 
     private suspend fun persist(sessionId: String, list: List<ChatMessage>) {
@@ -271,6 +321,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 tokenStore.save(access, result.refresh_token)
                 _state.value = _state.value.copy(isAuthenticated = true, authBusy = false, authError = null, error = null)
+                registerDeviceInternal()
                 runCatching { syncCloudHistoryInternal() }
                 refreshMemories()
             } catch (e: Exception) {
@@ -328,6 +379,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if (access.isNullOrBlank()) throw IllegalStateException(result.error_description ?: result.msg ?: "No access token was returned.")
                 tokenStore.save(access, result.refresh_token)
                 _state.value = _state.value.copy(isAuthenticated = true, authBusy = false, authError = null, error = null)
+                registerDeviceInternal()
                 runCatching { syncCloudHistoryInternal() }
                 refreshMemories()
             } catch (e: Exception) {
