@@ -4,10 +4,10 @@
 
 alter table public.messages
   add column if not exists user_id uuid references auth.users(id) on delete cascade,
-  add column if not exists client_message_id uuid;
+  add column if not exists client_message_id text;
 
 alter table public.memories
-  add column if not exists user_id uuid;
+  add column if not exists user_id uuid references auth.users(id) on delete cascade;
 
 create table if not exists public.chat_sessions (
   id uuid primary key default gen_random_uuid(),
