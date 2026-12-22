@@ -270,6 +270,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun editMessage(messageId: String, updatedText: String) {
+        val clean = updatedText.trim()
+        if (clean.isBlank()) return
+        val sessionId = _state.value.sessionId
+        viewModelScope.launch {
+            val current = _state.value.messages
+            val updated = current.map { message ->
+                if (message.id == messageId && message.role == "user") message.copy(text = clean) else message
+            }
+            if (updated == current) return@launch
+            _state.value = _state.value.copy(messages = updated, error = null)
+            persist(sessionId, updated)
+        }
+    }
+
     fun retryLast() {
         val current = _state.value
         val last = current.messages.lastOrNull { it.role == "user" } ?: return
