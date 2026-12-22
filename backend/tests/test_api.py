@@ -87,8 +87,20 @@ class VexoraApiTests(unittest.TestCase):
             location_latitude=33.6,
             location_longitude=73.0,
         )
-        self.assertFalse(payload.location_consent)
-        # The endpoint enforces the consent/coordinates relationship before writing.
+        with self.assertRaises(main.HTTPException) as error:
+            main.validate_device_location(payload)
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_device_registration_allows_location_only_after_consent(self) -> None:
+        payload = main.DeviceRegistrationInput(
+            device_id="device-12345678",
+            country_code="PK",
+            location_consent=True,
+            location_latitude=33.6,
+            location_longitude=73.0,
+            location_accuracy_m=50,
+        )
+        main.validate_device_location(payload)
 
     def test_chat_request_generates_client_message_id(self) -> None:
         first = main.ChatInput(session_id="s", message="hello")
