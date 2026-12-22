@@ -466,7 +466,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         }
                         else -> dialog = ""
                     }
-                }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "status", "settings" -> "Done"; else -> "Save" }, color = Purple) }
+                }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "profile" -> if (state.isAuthenticated) "Sign out" else "Sign in"; "status", "settings", "plugins" -> "Done"; else -> "Save" }, color = Purple) }
             },
             dismissButton = {
                 if (dialog == "auth") {
