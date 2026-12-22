@@ -1,13 +1,25 @@
 package com.vexora.ai
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,6 +50,13 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,6 +65,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +82,7 @@ import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import kotlinx.coroutines.launch
+import java.util.Locale
 import android.util.Base64
 
 private val Black = Color(0xFF09090B)
@@ -113,6 +136,11 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     var zoomImage by remember { mutableStateOf<String?>(null) }
     var menuMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var status by remember { mutableStateOf("Checking backend…") }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var speakerEnabled by remember { mutableStateOf(true) }
+    var isListening by remember { mutableStateOf(false) }
+    var voiceLevel by remember { mutableFloatStateOf(0.12f) }
+    var callMode by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> selectedImage = uri; selectedFile = null }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         selectedFile = uri
@@ -128,9 +156,62 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
             vm.send(draft, encoded, null); draft = ""
         }
     }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) draft = listOf(draft, spoken).filter { it.isNotBlank() }.joinToString(" ")
+    val speechRecognizer = remember(context) {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+    val voiceIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && speechRecognizer != null) {
+            isListening = true
+            speechRecognizer.startListening(voiceIntent)
+        } else status = "Microphone permission is required for voice input."
+    }
+    val startVoiceInput: () -> Unit = {
+        if (speechRecognizer == null) status = "Speech recognition is unavailable on this device."
+        else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            isListening = true
+            voiceLevel = 0.18f
+            speechRecognizer.startListening(voiceIntent)
+        } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    DisposableEffect(speechRecognizer) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { isListening = true }
+            override fun onBeginningOfSpeech() { isListening = true }
+            override fun onRmsChanged(rmsdB: Float) { voiceLevel = ((rmsdB + 2f) / 14f).coerceIn(0.08f, 1f) }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { isListening = false; voiceLevel = 0.08f }
+            override fun onError(error: Int) { isListening = false; voiceLevel = 0.08f }
+            override fun onResults(results: Bundle?) {
+                isListening = false
+                voiceLevel = 0.08f
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
+                if (!spoken.isNullOrBlank()) { draft = ""; vm.send(spoken) }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!partial.isNullOrBlank()) draft = partial
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        onDispose { speechRecognizer?.cancel(); speechRecognizer?.destroy() }
+    }
+    val tts = remember(context) { TextToSpeech(context, null) }
+    DisposableEffect(tts) {
+        tts.language = Locale.getDefault()
+        onDispose { tts.stop(); tts.shutdown() }
+    }
+    LaunchedEffect(state.messages.lastOrNull()?.id, speakerEnabled) {
+        val last = state.messages.lastOrNull()
+        if (speakerEnabled && last?.role == "assistant" && last.text.isNotBlank()) {
+            tts.speak(last.text, TextToSpeech.QUEUE_FLUSH, null, last.id)
+        } else if (!speakerEnabled) tts.stop()
     }
     LaunchedEffect(Unit) { vm.checkBackend { status = it } }
     LaunchedEffect(state.isAuthenticated) {
