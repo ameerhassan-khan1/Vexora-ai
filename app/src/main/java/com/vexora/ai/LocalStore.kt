@@ -106,7 +106,9 @@ class LocalStore(private val context: Context) {
             prefs.remove(messagesKey(sessionId))
             if (prefs[sessionKey] == sessionId) prefs.remove(sessionKey)
         }
-    }\n\n    suspend fun memories(): List<SavedMemory> {
+    }
+
+    suspend fun memories(): List<SavedMemory> {
         val raw = context.vexoraStore.data.first()[memoriesKey]
         return decode<List<SavedMemory>>(raw).orEmpty()
     }
