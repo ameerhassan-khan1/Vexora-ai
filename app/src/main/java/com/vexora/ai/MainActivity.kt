@@ -401,14 +401,6 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     if (sheet.isNotEmpty()) {
         ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Surface1, contentColor = Color.White) {
             when (sheet) {
-                "menu" -> {
-                    SheetAction("Rename chat", Icons.Default.Edit) { rename = state.currentTitle; sheet = ""; dialog = "rename" }
-                    SheetAction("Memory manager", Icons.Default.Save) { vm.refreshMemories(); sheet = ""; dialog = "memory" }
-                    SheetAction("Backend status", Icons.Default.Wifi) { vm.checkBackend { status = it }; sheet = ""; dialog = "status" }
-                    SheetAction(if (state.isAuthenticated) "Sign out" else "Sign in / Create account", Icons.Default.Settings) { sheet = ""; if (state.isAuthenticated) vm.signOut() else dialog = "auth" }
-                    SheetAction("Clear current chat", Icons.Default.Delete) { vm.clearChat(); sheet = "" }
-                    SheetAction("Settings", Icons.Default.Settings) { sheet = ""; dialog = "settings" }
-                }
                 "attach" -> {
                     SheetAction("Camera", Icons.Default.CameraAlt) { sheet = ""; camera.launch(null) }
                     SheetAction("Gallery", Icons.Default.Add) { sheet = ""; picker.launch("image/*") }
@@ -421,7 +413,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     }
     if (dialog.isNotEmpty()) {
         AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Color(0xFF12121D), titleContentColor = Color.White, textContentColor = Muted,
-            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; else -> "Settings" }) },
+            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; "profile" -> "Profile"; "plugins" -> "Plugins"; else -> "Settings" }) },
             text = {
                 Column {
                     when(dialog) {
@@ -437,6 +429,8 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                             }
                         }
                         "status" -> Text(status)
+                        "profile" -> Text(if (state.isAuthenticated) "You are signed in. Your chats and memories sync with your Vexora account." else "You are using Vexora without signing in.", color = Muted, fontSize = 13.sp)
+                        "plugins" -> Text("Plugin connections will appear here when supported plugins are configured for the Android app.", color = Muted, fontSize = 13.sp)
                         "auth" -> {
                             OutlinedTextField(value = authEmail, onValueChange = { authEmail = it }, label = { Text("Email") }, singleLine = true)
                             Spacer(Modifier.height(8.dp))
@@ -467,6 +461,9 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                         "rename" -> { vm.renameCurrent(rename); dialog = "" }
                         "memory" -> { vm.saveMemory(memoryKey, memoryValue); memoryKey = ""; memoryValue = ""; dialog = "" }
                         "auth" -> vm.authenticate(authEmail, authPassword, authCreateAccount)
+                        "profile" -> {
+                            if (state.isAuthenticated) { vm.signOut(); dialog = "" } else dialog = "auth"
+                        }
                         else -> dialog = ""
                     }
                 }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "status", "settings" -> "Done"; else -> "Save" }, color = Purple) }
@@ -488,6 +485,35 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
             text = { Text("Edit or copy this message. Long-press actions are available for each chat message.") },
             confirmButton = { TextButton(onClick = { draft = menuMessage?.text.orEmpty(); menuMessage = null }) { Text("Edit") } },
             dismissButton = { TextButton(onClick = { menuMessage = null }) { Text("Close") } }, containerColor = Surface1)
+    }
+}
+
+
+@Composable
+private fun VoiceWaveform(active: Boolean, level: Float, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "voice-wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28f,
+        animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "wave-phase"
+    )
+    Canvas(modifier) {
+        val count = 24
+        val gap = size.width / (count * 2f)
+        val centerY = size.height / 2f
+        for (i in 0 until count) {
+            val wave = if (active) (0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.42f))) else 0.18f
+            val amplitude = size.height * 0.42f * wave * if (active) level.coerceAtLeast(0.25f) else 0.45f
+            val x = gap + i * gap * 2f
+            drawLine(
+                color = if (active) Blue else Purple.copy(alpha = 0.55f),
+                start = Offset(x, centerY - amplitude),
+                end = Offset(x, centerY + amplitude),
+                strokeWidth = 2.4.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
     }
 }
 
