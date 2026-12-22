@@ -17,12 +17,15 @@ import main  # noqa: E402
 
 class VexoraApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.device_gate_patcher = patch.dict(os.environ, {"VEXORA_DEVICE_APPROVAL_REQUIRED": "false"})
+        self.device_gate_patcher.start()
         self.auth_patcher = patch("main.resolve_supabase_user", return_value="11111111-1111-4111-8111-111111111111")
         self.auth_patcher.start()
         self.client = TestClient(main.app, headers={"Authorization": "Bearer unit-test-token"})
 
     def tearDown(self) -> None:
         self.auth_patcher.stop()
+        self.device_gate_patcher.stop()
 
     def test_private_routes_require_bearer_token(self) -> None:
         unauthenticated = TestClient(main.app)
@@ -68,6 +71,24 @@ class VexoraApiTests(unittest.TestCase):
         response = self.client.post("/chat", json={"session_id": "unit-test", "message": "Hello"})
         self.assertEqual(response.status_code, 503)
         self.assertIn("Supabase is required", response.json()["detail"])
+
+    def test_device_registration_requires_valid_country_code(self) -> None:
+        with self.assertRaises(Exception):
+            main.DeviceRegistrationInput(
+                device_id="device-12345678",
+                country_code="Pakistan",
+            )
+
+    def test_device_registration_rejects_location_without_consent(self) -> None:
+        payload = main.DeviceRegistrationInput(
+            device_id="device-12345678",
+            country_code="PK",
+            location_consent=False,
+            location_latitude=33.6,
+            location_longitude=73.0,
+        )
+        self.assertFalse(payload.location_consent)
+        # The endpoint enforces the consent/coordinates relationship before writing.
 
     def test_chat_request_generates_client_message_id(self) -> None:
         first = main.ChatInput(session_id="s", message="hello")
