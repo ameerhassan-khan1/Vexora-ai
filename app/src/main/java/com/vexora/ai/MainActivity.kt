@@ -53,6 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
+import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import android.util.Base64
 
@@ -310,6 +314,38 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
 }
 
 @Composable
+private fun ChatImage(url: String, description: String, modifier: Modifier, onImage: (String) -> Unit) {
+    val context = LocalContext.current
+    var retry by remember(url) { mutableIntStateOf(0) }
+    SubcomposeAsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(url)
+            .memoryCacheKey("$url-retry-$retry")
+            .diskCacheKey("$url-retry-$retry")
+            .crossfade(true)
+            .build(),
+        contentDescription = description,
+        modifier = modifier.clip(RoundedCornerShape(15.dp)).clickable { onImage(url) }
+    ) {
+        when (painter.state) {
+            is AsyncImagePainter.State.Loading -> Box(
+                Modifier.fillMaxSize().background(Surface1),
+                contentAlignment = Alignment.Center
+            ) { CircularProgressIndicator(color = Purple, strokeWidth = 2.dp, modifier = Modifier.size(24.dp)) }
+            is AsyncImagePainter.State.Error -> Column(
+                Modifier.fillMaxSize().background(Surface1),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Image failed to load", color = Muted, fontSize = 11.sp)
+                TextButton(onClick = { retry++ }) { Text("Retry", color = Purple) }
+            }
+            else -> SubcomposeAsyncImageContent()
+        }
+    }
+}
+
+@Composable
 private fun CircleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape).background(Surface1)) {
         Icon(icon, contentDescription = label, tint = Color.White)
@@ -330,8 +366,8 @@ private fun MessageItem(message: ChatMessage, onImage: (String) -> Unit, onLongP
                 Icon(Icons.Default.AutoAwesome, null, tint = Purple, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(7.dp)); Text("Vexora", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
-            if (message.imageUri != null) AsyncImage(model = message.imageUri, contentDescription = "Attached image", modifier = Modifier.padding(top = 6.dp).size(150.dp).clip(RoundedCornerShape(15.dp)).clickable { onImage(message.imageUri) })
-            if (message.imageUrl != null) AsyncImage(model = message.imageUrl, contentDescription = "Assistant image", modifier = Modifier.padding(top = 6.dp).size(220.dp).clip(RoundedCornerShape(15.dp)).clickable { onImage(message.imageUrl) })
+            if (message.imageUri != null) ChatImage(message.imageUri, "Attached image", Modifier.padding(top = 6.dp).size(150.dp), onImage)
+            if (message.imageUrl != null) ChatImage(message.imageUrl, "Assistant image", Modifier.padding(top = 6.dp).size(220.dp), onImage)
             if (message.text.isNotBlank()) Text(message.text, modifier = Modifier.padding(top = if (isUser) 0.dp else 5.dp).then(if (isUser) Modifier.clip(RoundedCornerShape(20.dp)).background(Surface2).padding(horizontal = 15.dp, vertical = 11.dp) else Modifier.padding(start = 1.dp, top = 2.dp)), color = Color.White, fontSize = 15.sp, lineHeight = 22.sp)
         }
     }
