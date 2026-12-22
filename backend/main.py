@@ -110,7 +110,11 @@ def resolve_supabase_user(access_token: str) -> str:
 async def supabase_auth_middleware(request: Request, call_next):
     """Require a Supabase Auth bearer token on all private API routes."""
     path = request.url.path
-    protected = path in {"/chat", "/memory", "/sessions"} or path.startswith("/sessions/")
+    protected = (
+        path in {"/chat", "/memory", "/sessions", "/devices/register"}
+        or path.startswith("/sessions/")
+        or path.startswith("/owner/")
+    )
     if protected and request.method != "OPTIONS":
         header = request.headers.get("Authorization", "")
         scheme, _, token = header.partition(" ")
@@ -120,6 +124,24 @@ async def supabase_auth_middleware(request: Request, call_next):
             request.state.user_id = await run_in_threadpool(resolve_supabase_user, token.strip())
         except HTTPException as exc:
             return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        data_routes = path in {"/chat", "/memory", "/sessions"} or path.startswith("/sessions/")
+        if data_routes:
+            device_id = request.headers.get("X-Vexora-Device-Id", "").strip()
+            if not device_id:
+                return JSONResponse(status_code=403, content={"detail": "This device is not registered. Request Owner approval first."})
+            client = get_supabase_client()
+            if client is None:
+                return JSONResponse(status_code=503, content={"detail": "Device authorization is not configured."})
+            try:
+                access = await run_in_threadpool(
+                    lambda: client.table("device_access_requests").select("status")
+                    .eq("user_id", request.state.user_id).eq("device_id", device_id).limit(1).execute()
+                )
+            except Exception:
+                logger.exception("Could not verify device authorization")
+                return JSONResponse(status_code=503, content={"detail": "Could not verify device authorization."})
+            if not access.data or access.data[0].get("status") != "approved":
+                return JSONResponse(status_code=403, content={"detail": "Device access is pending Owner approval or has been denied."})
     return await call_next(request)
 
 def get_supabase_client() -> Client | None:
@@ -469,8 +491,9 @@ async def owner_device_decision(request_id: str, payload: DeviceDecisionInput, r
     if client is None:
         raise HTTPException(status_code=503, detail="Device approval database is not configured.")
     try:
+        from datetime import datetime, timezone
         result = (client.table("device_access_requests")
-                  .update({"status": payload.status, "reviewed_at": "now()", "reviewed_by": owner_id})
+                  .update({"status": payload.status, "reviewed_at": datetime.now(timezone.utc).isoformat(), "reviewed_by": owner_id})
                   .eq("id", request_id).execute())
         if not result.data:
             raise HTTPException(status_code=404, detail="Device request not found.")
