@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +99,9 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     var chatSearch by remember { mutableStateOf("") }
     var memoryKey by remember { mutableStateOf("") }
     var memoryValue by remember { mutableStateOf("") }
+    var authEmail by remember { mutableStateOf("") }
+    var authPassword by remember { mutableStateOf("") }
+    var authCreateAccount by remember { mutableStateOf(false) }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     var selectedFile by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf<String?>(null) }
@@ -125,6 +129,10 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
         if (!spoken.isNullOrBlank()) draft = listOf(draft, spoken).filter { it.isNotBlank() }.joinToString(" ")
     }
     LaunchedEffect(Unit) { vm.checkBackend { status = it } }
+    LaunchedEffect(state.isAuthenticated) {
+        if (state.isAuthenticated && dialog == "auth") dialog = ""
+        if (!state.isAuthenticated && dialog.isBlank()) dialog = "auth"
+    }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -247,6 +255,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                     SheetAction("Rename chat", Icons.Default.Edit) { rename = state.currentTitle; sheet = ""; dialog = "rename" }
                     SheetAction("Memory manager", Icons.Default.Save) { vm.refreshMemories(); sheet = ""; dialog = "memory" }
                     SheetAction("Backend status", Icons.Default.Wifi) { vm.checkBackend { status = it }; sheet = ""; dialog = "status" }
+                    SheetAction(if (state.isAuthenticated) "Sign out" else "Sign in / Create account", Icons.Default.Settings) { sheet = ""; if (state.isAuthenticated) vm.signOut() else dialog = "auth" }
                     SheetAction("Clear current chat", Icons.Default.Delete) { vm.clearChat(); sheet = "" }
                     SheetAction("Settings", Icons.Default.Settings) { sheet = ""; dialog = "settings" }
                 }
@@ -262,7 +271,7 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
     }
     if (dialog.isNotEmpty()) {
         AlertDialog(onDismissRequest = { dialog = "" }, containerColor = Surface1, titleContentColor = Color.White, textContentColor = Muted,
-            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; else -> "Settings" }) },
+            title = { Text(when(dialog) { "rename" -> "Rename chat"; "memory" -> "Memory manager"; "status" -> "Backend status"; "auth" -> if (authCreateAccount) "Create Vexora account" else "Sign in to Vexora"; else -> "Settings" }) },
             text = {
                 Column {
                     when(dialog) {
@@ -278,6 +287,20 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
                             }
                         }
                         "status" -> Text(status)
+                        "auth" -> {
+                            OutlinedTextField(value = authEmail, onValueChange = { authEmail = it }, label = { Text("Email") }, singleLine = true)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(value = authPassword, onValueChange = { authPassword = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                            if (state.authError != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(state.authError!!, color = Color(0xFFFFA6A6), fontSize = 12.sp)
+                            }
+                            if (state.authBusy) {
+                                Spacer(Modifier.height(8.dp))
+                                CircularProgressIndicator(color = Purple, modifier = Modifier.size(22.dp))
+                            }
+                            Text("Your account keeps chats and memories private and syncs history across devices.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        }
                         else -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Voice input mode", modifier = Modifier.weight(1f))
@@ -291,13 +314,18 @@ private fun VexoraApp(vm: ChatViewModel = viewModel()) {
             confirmButton = {
                 TextButton(onClick = {
                     when(dialog) {
-                        "rename" -> vm.renameCurrent(rename)
-                        "memory" -> { vm.saveMemory(memoryKey, memoryValue); memoryKey = ""; memoryValue = "" }
+                        "rename" -> { vm.renameCurrent(rename); dialog = "" }
+                        "memory" -> { vm.saveMemory(memoryKey, memoryValue); memoryKey = ""; memoryValue = ""; dialog = "" }
+                        "auth" -> vm.authenticate(authEmail, authPassword, authCreateAccount)
+                        else -> dialog = ""
                     }
-                    dialog = ""
-                }) { Text(if (dialog == "status" || dialog == "settings") "Done" else "Save", color = Purple) }
+                }, enabled = !state.authBusy) { Text(when(dialog) { "auth" -> if (authCreateAccount) "Create account" else "Sign in"; "status", "settings" -> "Done"; else -> "Save" }, color = Purple) }
             },
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Close", color = Muted) } }
+            dismissButton = {
+                if (dialog == "auth") {
+                    TextButton(onClick = { authCreateAccount = !authCreateAccount }) { Text(if (authCreateAccount) "Back to sign in" else "Create account", color = Muted) }
+                } else TextButton(onClick = { dialog = "" }) { Text("Close", color = Muted) }
+            }
         )
     }
     if (zoomImage != null) {
