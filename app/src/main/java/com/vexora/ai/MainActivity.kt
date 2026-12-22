@@ -1,6 +1,8 @@
 package com.vexora.ai
 
 import android.Manifest
+import android.app.Activity
+import android.view.WindowManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,6 +15,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -65,6 +69,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -82,6 +88,7 @@ import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import android.util.Base64
@@ -127,6 +134,14 @@ private fun VexoraTheme(content: @Composable () -> Unit) {
 private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
+    val activity = context as? Activity
+    var splashVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        activity?.window?.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        delay(1500)
+        splashVisible = false
+        activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    }
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
     var drawer by remember { mutableStateOf(false) }
@@ -237,6 +252,7 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
         if (state.isAuthenticated && dialog == "auth") dialog = ""
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -441,6 +457,8 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
             }
         }
     }
+        if (splashVisible) VexoraSplashScreen()
+    }
 
     if (sheet.isNotEmpty()) {
         ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Surface1, contentColor = Color.White) {
@@ -616,6 +634,132 @@ private fun VexoraApp(oauthCallback: Uri? = null, vm: ChatViewModel = viewModel(
     }
 }
 
+
+
+@Composable
+private fun VexoraSplashScreen() {
+    val logoY = remember { Animatable(-230f) }
+    val logoScale = remember { Animatable(0.75f) }
+    val logoRotation = remember { Animatable(-8f) }
+    val logoAlpha = remember { Animatable(0f) }
+    val brandAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        val dropEasing = CubicBezierEasing(0.22f, 1.28f, 0.36f, 1f)
+        launch {
+            logoY.animateTo(14f, tween(522, easing = dropEasing))
+            logoY.animateTo(-6f, tween(198))
+            logoY.animateTo(0f, tween(180))
+        }
+        launch {
+            logoScale.animateTo(1.04f, tween(522, easing = dropEasing))
+            logoScale.animateTo(0.98f, tween(198))
+            logoScale.animateTo(1f, tween(180))
+        }
+        launch { logoRotation.animateTo(0f, tween(522, easing = dropEasing)) }
+        launch { logoAlpha.animateTo(1f, tween(522, easing = dropEasing)) }
+        launch {
+            delay(450)
+            brandAlpha.animateTo(1f, tween(500))
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x406D28D9), Color.Transparent),
+                    center = Offset(size.width * 0.82f, size.height * 0.10f),
+                    radius = size.maxDimension * 0.48f
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x3D4C1D95), Color.Transparent),
+                    center = Offset(size.width * 0.16f, size.height * 0.85f),
+                    radius = size.maxDimension * 0.52f
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x3D1C0C38), Color.Transparent),
+                    center = Offset(size.width * 0.50f, size.height * 0.45f),
+                    radius = size.maxDimension * 0.72f
+                )
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Canvas(
+                Modifier.size(82.dp)
+                    .offset(y = logoY.value.dp)
+                    .graphicsLayer {
+                        scaleX = logoScale.value
+                        scaleY = logoScale.value
+                        rotationZ = logoRotation.value
+                        alpha = logoAlpha.value
+                    }
+            ) {
+                val glow = Brush.radialGradient(
+                    colors = listOf(Color(0x7A7C3AED), Color.Transparent),
+                    center = Offset(size.width * 0.52f, size.height * 0.55f),
+                    radius = size.width * 0.72f
+                )
+                drawCircle(brush = glow, radius = size.width * 0.72f)
+
+                val mark = Path().apply {
+                    moveTo(size.width * 0.12f, size.height * 0.18f)
+                    lineTo(size.width * 0.36f, size.height * 0.18f)
+                    lineTo(size.width * 0.55f, size.height * 0.66f)
+                    lineTo(size.width * 0.74f, size.height * 0.18f)
+                    lineTo(size.width * 0.92f, size.height * 0.18f)
+                    lineTo(size.width * 0.61f, size.height * 0.86f)
+                    lineTo(size.width * 0.47f, size.height * 0.86f)
+                    close()
+                }
+                drawPath(
+                    path = mark,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFFD946EF), Color(0xFF7C3AED), Color(0xFF3B82F6)),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    )
+                )
+
+                val highlight = Path().apply {
+                    moveTo(size.width * 0.24f, size.height * 0.18f)
+                    lineTo(size.width * 0.49f, size.height * 0.74f)
+                    lineTo(size.width * 0.55f, size.height * 0.62f)
+                    lineTo(size.width * 0.36f, size.height * 0.18f)
+                    close()
+                }
+                drawPath(path = highlight, color = Color.White.copy(alpha = 0.22f))
+            }
+
+            Text(
+                text = "VEXORA",
+                modifier = Modifier.graphicsLayer { alpha = brandAlpha.value },
+                style = androidx.compose.ui.text.TextStyle(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0f to Color.White,
+                            0.25f to Color.White,
+                            0.70f to Color(0xFFC4B5FD),
+                            1f to Color(0xFF818CF8)
+                        )
+                    ),
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 3.64.sp
+                )
+            )
+        }
+    }
+}
 
 @Composable
 private fun DrawerFeatureCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
