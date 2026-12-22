@@ -24,6 +24,17 @@ data class ChatRequest(
 )
 data class ChatResponse(val assistant: String = "Vexora", val session_id: String, val reply: String, val image_url: String? = null, val client_message_id: String? = null)
 data class MemoryRequest(val key: String, val value: String)
+data class DeviceRegistrationRequest(
+    val device_id: String,
+    val device_name: String,
+    val android_version: String,
+    val app_version: String,
+    val battery_percent: Int?,
+    val is_charging: Boolean?,
+    val country_code: String,
+    val location_consent: Boolean = false
+)
+data class DeviceRegistrationResponse(val status: String = "pending", val vexora_id: String? = null)
 data class HealthResponse(val status: String = "unknown", val assistant: String? = null)
 data class MemoryRecordDto(val id: String? = null, val key: String, val value: String, val updated_at: String? = null)
 data class MemoryListResponse(val memories: List<MemoryRecordDto> = emptyList())
@@ -47,6 +58,7 @@ data class AuthResponse(
 
 interface VexoraApi {
     @GET("health") suspend fun health(): HealthResponse
+    @POST("devices/register") suspend fun registerDevice(@Body request: DeviceRegistrationRequest): DeviceRegistrationResponse
     @POST("chat") suspend fun chat(@Body request: ChatRequest): ChatResponse
     @GET("memory") suspend fun listMemories(): MemoryListResponse
     @POST("memory") suspend fun saveMemory(@Body request: MemoryRequest): Map<String, Any>
@@ -70,13 +82,16 @@ interface SupabaseAuthApi {
 
 object ApiClient {
     @Volatile private var tokenProvider: (() -> String?)? = null
+    @Volatile private var deviceIdProvider: (() -> String?)? = null
     fun setTokenProvider(provider: () -> String?) { tokenProvider = provider }
+    fun setDeviceIdProvider(provider: () -> String?) { deviceIdProvider = provider }
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain ->
                 val request = chain.request().newBuilder().apply {
                     tokenProvider?.invoke()?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
+                    deviceIdProvider?.invoke()?.takeIf { it.isNotBlank() }?.let { header("X-Vexora-Device-Id", it) }
                 }.build()
                 chain.proceed(request)
             })
